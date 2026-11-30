@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 test("Section 12.4-12.7 persistence, keyboard, resize, and single-canvas lifecycle", async ({
   page,
 }) => {
+  test.setTimeout(180_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (m) => {
@@ -10,7 +11,7 @@ test("Section 12.4-12.7 persistence, keyboard, resize, and single-canvas lifecyc
   });
 
   // 12.4 Persistence compatibility: inject a legacy-shaped mst7.v1 blob
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/oceans", { waitUntil: "domcontentloaded" });
   await page.evaluate(() => {
     const legacyBlob = {
       prog: {
@@ -35,8 +36,9 @@ test("Section 12.4-12.7 persistence, keyboard, resize, and single-canvas lifecyc
   });
 
   await page.reload({ waitUntil: "domcontentloaded" });
-  // Always starts on hero even if saved view was "sea"
-  await expect(page.locator(".hero-headline")).toBeVisible();
+  // Always starts on world even if saved view was "sea", with sel = 2 (Creator) from legacy blob
+  await expect(page.locator(".world-phase-card")).toBeVisible();
+  await expect(page.locator(".world-phase-title")).toHaveText("Creator");
   await page.waitForSelector(".stage-skeleton.is-loaded", {
     state: "attached",
     timeout: 15_000,
@@ -53,9 +55,6 @@ test("Section 12.4-12.7 persistence, keyboard, resize, and single-canvas lifecyc
     if (cv) cv.setAttribute("data-instance-id", "persistent-canvas");
   });
 
-  // Go to world view -> sel should be 2 (Creator) from legacy blob
-  await page.getByRole("button", { name: "EXPLORE PHASES" }).click();
-  await expect(page.locator(".world-phase-title")).toHaveText("Creator");
   await page.waitForTimeout(150);
 
   // 12.5 Keyboard: ArrowRight / ArrowLeft cycle phases in world view

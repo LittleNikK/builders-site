@@ -13,21 +13,18 @@ test("Section 12.3 behavioral walkthrough", async ({ page }) => {
     if (m.type() === "error") errors.push(`console.error: ${m.text()}`);
   });
 
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/oceans", { waitUntil: "domcontentloaded" });
   await page.evaluate(() => window.localStorage.clear());
   await page.reload({ waitUntil: "domcontentloaded" });
 
-  // Wait for engine ready (is-loaded) + initial showWorld (2600ms)
-  await expect(page.locator(".hero-headline")).toBeVisible();
+  // Wait for engine ready (is-loaded) + initial showWorld (2600ms), opens directly in world view on Genesis
+  await expect(page.locator(".world-phase-card")).toBeVisible();
+  await expect(page.locator(".world-phase-title")).toHaveText("Genesis");
   await page.waitForSelector(".stage-skeleton.is-loaded", {
     state: "attached",
     timeout: 15_000,
   });
   await page.waitForTimeout(4000);
-
-  // Hero -> World
-  await page.getByRole("button", { name: "START BUILDING" }).click();
-  await expect(page.locator(".world-phase-card")).toBeVisible();
 
   // Dock select Builder, then back to Genesis
   await page.locator(".world-phase-dock").getByRole("button", { name: "Builder" }).click();
@@ -59,7 +56,7 @@ test("Section 12.3 behavioral walkthrough", async ({ page }) => {
   await expect(page.getByText("Verified on MST testnet")).toBeVisible({ timeout: 5_000 });
 
   // g2 (link: invalid URL -> error -> valid URL -> done)
-  await page.getByRole("button", { name: /02.*Complete blockchain fundamentals/ }).click();
+  await page.getByRole("button", { name: /02.*Idea & Problem Validation/ }).click();
   const g2Input = page.locator("#proof-input-g2");
   await g2Input.fill("not-a-url");
   await page.getByRole("button", { name: "Verify", exact: true }).click();
@@ -69,7 +66,7 @@ test("Section 12.3 behavioral walkthrough", async ({ page }) => {
   await expect(page.getByText("Proof accepted")).toBeVisible();
 
   // g5 (review: submit -> pending -> simulate approval)
-  await page.getByRole("button", { name: /05.*Post your founder intro/ }).click();
+  await page.getByRole("button", { name: /05.*Genesis Approval Gate/ }).click();
   const g5Input = page.locator("#proof-input-g5");
   await g5Input.fill("https://tidewater.xyz/g5");
   await page.getByRole("button", { name: "Submit" }).click();
@@ -78,12 +75,12 @@ test("Section 12.3 behavioral walkthrough", async ({ page }) => {
   await expect(page.getByText("Approved by guide")).toBeVisible();
 
   // g3 (chain)
-  await page.getByRole("button", { name: /03.*Claim testnet tokens/ }).click({ force: true });
+  await page.getByRole("button", { name: /03.*Startup Pitch & Business Plan/ }).click({ force: true });
   await page.getByRole("button", { name: "Verify on-chain" }).click({ force: true });
   await expect(page.getByText("Verified on MST testnet")).toBeVisible({ timeout: 5_000 });
 
   // g4 (chain — last task in Genesis)
-  await page.getByRole("button", { name: /04.*Send your first transaction/ }).click({ force: true });
+  await page.getByRole("button", { name: /04.*GTM Day 1/ }).click({ force: true });
   await page.getByRole("button", { name: "Verify on-chain" }).click({ force: true });
 
   // Unlock modal appears ~850ms after g4 finishes (1700ms + 850ms)
@@ -106,19 +103,19 @@ test("Section 12.3 behavioral walkthrough", async ({ page }) => {
   // Open Activity Log -> 1 of 7 phases · 1 of 7 badges + timeline entries
   await page.getByRole("button", { name: "ACTIVITY LOGS" }).click();
   await expect(page.getByText("1 of 7 phases · 1 of 7 badges")).toBeVisible();
-  await expect(page.getByText("Completed Genesis · Badge: First Light")).toBeVisible();
+  await expect(page.getByText("Completed Genesis · Badge: Genesis")).toBeVisible();
 
-  // Reload -> starts on hero with progress intact
+  // Reload -> starts on world with progress intact
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.locator(".hero-headline")).toBeVisible();
+  await expect(page.locator(".world-phase-card")).toBeVisible();
   await page.waitForSelector(".stage-skeleton.is-loaded", {
     state: "attached",
     timeout: 15_000,
   });
   await page.waitForTimeout(2800);
 
-  // Open docs/log from hero to confirm progress persisted
-  await page.getByRole("link", { name: "DOCS" }).click();
+  // Open activity logs from world to confirm progress persisted
+  await page.getByRole("button", { name: "ACTIVITY LOGS" }).click();
   await expect(page.getByText("1 of 7 phases · 1 of 7 badges")).toBeVisible();
 
   expect(errors).toEqual([]);

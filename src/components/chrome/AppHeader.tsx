@@ -8,8 +8,7 @@ export interface AppHeaderProps {
   variant: View;
   uiOpacity: number;
   uiPE: "auto" | "none";
-  onGoHero: (e?: React.SyntheticEvent) => void;
-  onEnterWorld: (e?: React.SyntheticEvent) => void;
+  onGoHome: () => void;
   onBackToWorld: () => void;
   onToggleLog: (e?: React.SyntheticEvent) => void;
 }
@@ -18,8 +17,7 @@ export function AppHeader({
   variant,
   uiOpacity,
   uiPE,
-  onGoHero,
-  onEnterWorld,
+  onGoHome,
   onBackToWorld,
   onToggleLog,
 }: AppHeaderProps) {
@@ -27,7 +25,7 @@ export function AppHeader({
     <button
       type="button"
       className="hero-brand text-left"
-      onClick={onGoHero}
+      onClick={onGoHome}
     >
       <LogoIcon />
       <div className="hero-brand-text">
@@ -46,41 +44,6 @@ export function AppHeader({
         style={{ opacity: uiOpacity, pointerEvents: uiPE }}
       >
         {brand}
-        <nav className="hero-nav" aria-label="Primary">
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              onEnterWorld(e);
-            }}
-            className="hero-nav-link"
-          >
-            PROGRAM
-          </a>
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              onEnterWorld(e);
-            }}
-            className="hero-nav-link"
-          >
-            PROJECTS
-          </a>
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              onToggleLog(e);
-            }}
-            className="hero-nav-link"
-          >
-            DOCS
-          </a>
-        </nav>
-        <div className="hero-header-right">
-          <BracketButton onClick={onEnterWorld}>OPEN APP</BracketButton>
-        </div>
       </header>
     );
   }
@@ -99,7 +62,7 @@ export function AppHeader({
         <BracketButton onClick={onToggleLog}>ACTIVITY LOGS</BracketButton>
         <BracketButton
           muted
-          onClick={variant === "sea" ? onBackToWorld : onGoHero}
+          onClick={variant === "sea" ? onBackToWorld : onGoHome}
         >
           {variant === "sea" ? "← PHASES" : "← BACK"}
         </BracketButton>

@@ -47,7 +47,7 @@ export interface UiState {
 }
 
 const INITIAL_UI: UiState = {
-  view: "hero",
+  view: "world",
   ocean: 0,
   sel: 0,
   openTask: null,
@@ -56,7 +56,7 @@ const INITIAL_UI: UiState = {
   tr: null,
   veil: 1,
   veilColor: "#03060a",
-  veilMs: 1200,
+  veilMs: 420,
   flash: 0,
   logOpen: false,
   unlock: null,
@@ -148,7 +148,7 @@ export function useJourneyController(
       if (stored) {
         dispatchProg({ type: "HYDRATE_PROGRESS", prog: stored.prog });
         dispatchUi({
-          view: stored.view,
+          view: stored.view === "hero" ? "world" : stored.view,
           ocean: stored.ocean,
           sel: stored.sel,
           openTask:
@@ -203,8 +203,8 @@ export function useJourneyController(
             busyRef.current = false;
           });
       } else {
-        dispatchUi({ veilMs: 1600, veil: 0 });
-        void eng.showWorld(curUi.sel, 2600 / sp).then(() => {
+        dispatchUi({ veilMs: 420, veil: 0 });
+        void eng.showWorld(curUi.sel, 900 / sp).then(() => {
           busyRef.current = false;
         });
       }

@@ -1,5 +1,5 @@
-import { SevenOceansApp } from "@/components/app/SevenOceansApp";
+import { MstPublicSite } from "@/components/site/MstPublicSite";
 
 export default function HomePage() {
-  return <SevenOceansApp />;
+  return <MstPublicSite />;
 }

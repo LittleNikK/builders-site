@@ -4,11 +4,11 @@ export const OCEANS: readonly OceanDef[] = [
   {
     "n": "01",
     "name": "Genesis",
-    "subtitle": "Wallet, keys & first transaction",
-    "lat": 32,
-    "lon": -40,
-    "coords": "32°N 040°W",
-    "region": "North Atlantic · 40 m",
+    "subtitle": "Entry level · Open applications",
+    "lat": 20,
+    "lon": -158,
+    "coords": "20°N 158°W",
+    "region": "Pacific · Entry level",
     "hue": "#5B91FF",
     "deep": "#0a1d25",
     "horizon": "#9db8c0",
@@ -16,51 +16,51 @@ export const OCEANS: readonly OceanDef[] = [
     "sun": "#ffe2c0",
     "amp": 0.55,
     "aurora": 0,
-    "badge": "First Light",
-    "description": "Set up your development wallet, learn how MST processes blocks and gas, claim testnet tokens, and send your first signed transaction.",
+    "badge": "Genesis",
+    "description": "Identify a real problem, propose a blockchain-enabled solution, define the startup's potential and begin building its identity and community from Day 1.",
     "tasks": [
       {
         "id": "g1",
-        "title": "Create your MST wallet",
+        "title": "Founder & Team Registration",
         "type": "chain",
-        "brief": "Generate an MST-compatible wallet and back up your recovery phrase offline. Verified automatically as soon as your address appears on testnet."
+        "brief": "Create builder profile, register team members and roles, select project category, create startup/project profile, and link GitHub, LinkedIn and other profiles."
       },
       {
         "id": "g2",
-        "title": "Complete blockchain fundamentals",
+        "title": "Idea & Problem Validation",
         "type": "link",
-        "proof": "Certificate URL",
-        "brief": "Finish the short Foundations module covering blocks, signatures, gas, and finality. Paste the completion certificate link below."
+        "proof": "Problem research URL",
+        "brief": "Define the problem statement, why it matters, target users, existing alternatives, frequency, and evidence through surveys, interviews, or research."
       },
       {
         "id": "g3",
-        "title": "Claim testnet tokens",
+        "title": "Startup Pitch & Business Plan",
         "type": "chain",
-        "brief": "Request tMST from the developer faucet. Verification completes once the faucet balance lands in your wallet."
+        "brief": "Prepare startup pitch deck, proposed solution, value proposition, TAM/SAM/SOM market research, competitor analysis, business model, why MST Blockchain, and roadmap."
       },
       {
         "id": "g4",
-        "title": "Send your first transaction",
+        "title": "GTM Day 1: Startup Identity & Public Building",
         "type": "chain",
-        "brief": "Transfer any amount of tMST to another address to confirm your signing flow works end to end."
+        "brief": "Create startup accounts on X, LinkedIn and Instagram, build visual identity, announce building on MST Blockchain, share public roadmap, and maintain a weekly build log."
       },
       {
         "id": "g5",
-        "title": "Post your founder intro",
+        "title": "Genesis Approval Gate",
         "type": "review",
-        "proof": "Community post URL",
-        "brief": "Share a brief introduction in the MST builder forum: who you are and what problem you are tackling."
+        "proof": "Submission package URL",
+        "brief": "Submit pitch deck, problem research, business plan, team profiles, initial roadmap, GTM plan, and social links for MST review to unlock Level 2: Atlantic."
       }
     ]
   },
   {
     "n": "02",
     "name": "Builder",
-    "subtitle": "Project registration & first contract",
-    "lat": -24,
-    "lon": -18,
-    "coords": "24°S 018°W",
-    "region": "South Atlantic · 220 m",
+    "subtitle": "Validation stage · Problem-solution fit",
+    "lat": 32,
+    "lon": -40,
+    "coords": "32°N 040°W",
+    "region": "Atlantic · Validation stage",
     "hue": "#00D09C",
     "deep": "#03241c",
     "horizon": "#45b08c",
@@ -68,46 +68,46 @@ export const OCEANS: readonly OceanDef[] = [
     "sun": "#d4ffea",
     "amp": 0.95,
     "aurora": 0,
-    "badge": "Keelwright",
-    "description": "Register your project in the builder directory, publish your initial repository, and deploy your first smart contract to MST testnet.",
+    "badge": "Builder",
+    "description": "Prove that the problem exists, users need the solution, and the startup has a viable business direction.",
     "tasks": [
       {
         "id": "b1",
-        "title": "Register your project profile",
+        "title": "Customer Discovery",
         "type": "review",
-        "proof": "Project profile URL",
-        "brief": "Create a directory entry with your project name, one-sentence pitch, and team roster. A program guide approves directory listings."
+        "proof": "Interview & survey evidence URL",
+        "brief": "Conduct user interviews, survey potential users, document user pain points, identify early adopters, and collect validation evidence."
       },
       {
         "id": "b2",
-        "title": "Publish your codebase",
+        "title": "Business Validation",
         "type": "link",
-        "proof": "Repository URL",
-        "brief": "Make your Git repository public or grant read access to the MST engineering reviewers."
+        "proof": "Business model URL",
+        "brief": "Refine the value proposition, define target user personas, identify competitors, define differentiators, and validate the business model and monetization strategy."
       },
       {
         "id": "b3",
-        "title": "Deploy a contract to testnet",
+        "title": "Product Architecture",
         "type": "chain",
-        "brief": "Deploy any compiled contract from your registered wallet. Detected directly from testnet deployment logs."
+        "brief": "Deliver Product Requirement Document (PRD), feature breakdown, system architecture, user flows, tech stack, blockchain architecture, and smart contract requirements."
       },
       {
         "id": "b4",
-        "title": "Join a builder cohort",
+        "title": "GTM & Community Building",
         "type": "review",
-        "proof": "Cohort session URL",
-        "brief": "Select an active cohort and attend the kickoff session. The cohort lead confirms attendance."
+        "proof": "Waitlist & GTM logs URL",
+        "brief": "Refine brand positioning, publish weekly progress and research findings, launch waitlist/early-access registrations, and run community feedback sessions to unlock Level 3: Indian Ocean."
       }
     ]
   },
   {
     "n": "03",
     "name": "Creator",
-    "subtitle": "Problem brief, brand & litepaper",
+    "subtitle": "Development stage · Core product",
     "lat": -22,
     "lon": 78,
     "coords": "22°S 078°E",
-    "region": "Indian Ocean · 900 m",
+    "region": "Indian Ocean · Development stage",
     "hue": "#b088ff",
     "deep": "#12062b",
     "horizon": "#7c52d6",
@@ -115,40 +115,40 @@ export const OCEANS: readonly OceanDef[] = [
     "sun": "#f5d0ff",
     "amp": 0.72,
     "aurora": 0.85,
-    "badge": "Lumen",
-    "description": "Define the user problem in plain terms, establish your product identity, and write a concise litepaper explaining your architecture.",
+    "badge": "Creator",
+    "description": "Convert the approved concept into a working product with core functionality and MST Blockchain integration.",
     "tasks": [
       {
         "id": "c1",
-        "title": "Write a one-page problem brief",
+        "title": "Core Development & Repository",
         "type": "link",
-        "proof": "Document URL",
-        "brief": "Document the specific user problem, target audience, and how they solve it today without your product."
+        "proof": "GitHub repository URL",
+        "brief": "Build core product functionality (frontend, backend, APIs, business logic) with a GitHub repository, readme/setup docs, code review, and weekly commits."
       },
       {
         "id": "c2",
-        "title": "Publish your brand identity board",
+        "title": "MST Blockchain Integration",
         "type": "link",
-        "proof": "Design board URL",
-        "brief": "Collect your product name, mark, color palette, and typography choices on a single shareable board."
+        "proof": "Testnet tx & MSTScan URL",
+        "brief": "Integrate MST Blockchain, wallet flows, smart contract implementation, testnet deployment, transaction flow, MSTScan verification, and on-chain documentation."
       },
       {
         "id": "c3",
-        "title": "Draft the architecture litepaper",
+        "title": "Public GTM & Creator Gate",
         "type": "review",
-        "proof": "Litepaper URL",
-        "brief": "Explain your network mechanics and token or fee model in plain language. Guides review for clarity and feasibility."
+        "proof": "Demo video & progress report URL",
+        "brief": "Publish weekly product demos, dev threads, and technical content; submit working build, testnet proof, demo video, and docs to unlock Level 4: Southern Ocean."
       }
     ]
   },
   {
     "n": "04",
     "name": "Prototyper",
-    "subtitle": "Interactive build & user testing",
-    "lat": 16,
-    "lon": 140,
-    "coords": "16°N 140°E",
-    "region": "Philippine Sea · 1,400 m",
+    "subtitle": "Prototype stage · End-to-end product",
+    "lat": -58,
+    "lon": 60,
+    "coords": "58°S 060°E",
+    "region": "Southern Ocean · Prototype stage",
     "hue": "#ffa654",
     "deep": "#240f04",
     "horizon": "#e88b48",
@@ -156,39 +156,39 @@ export const OCEANS: readonly OceanDef[] = [
     "sun": "#ffdca8",
     "amp": 1.05,
     "aurora": 0,
-    "badge": "Forgehand",
-    "description": "Ship a clickable product prototype, wire it into the MST SDK on testnet, and run five structured usability sessions.",
+    "badge": "Prototyper",
+    "description": "Build a functional prototype that users can test end-to-end.",
     "tasks": [
       {
         "id": "p1",
-        "title": "Ship a clickable prototype",
+        "title": "Complete User Journey",
         "type": "link",
         "proof": "Prototype URL",
-        "brief": "Deploy an interactive prototype that someone outside your team can test without verbal instructions."
+        "brief": "Connect frontend, backend, database, smart contracts, and wallet integration into complete user workflows with error handling."
       },
       {
         "id": "p2",
-        "title": "Integrate the MST SDK",
+        "title": "Product Testing & Prototype Release",
         "type": "chain",
-        "brief": "Connect your prototype to MST testnet using the official SDK. Verified from live contract calls."
+        "brief": "Complete internal QA, functional, smart contract & usability testing, deploy test environment, and publish product documentation, onboarding, and demo."
       },
       {
         "id": "p3",
-        "title": "Run five user feedback sessions",
+        "title": "GTM Validation & Beta Campaign",
         "type": "review",
-        "proof": "Session notes URL",
-        "brief": "Observe five target users using your prototype and log what broke or confused them."
+        "proof": "Testing & GTM report URL",
+        "brief": "Recruit beta users, run product demos and beta campaigns, collect feedback and bug resolutions, and submit reports to unlock Level 5: Mediterranean."
       }
     ]
   },
   {
     "n": "05",
     "name": "Launcher",
-    "subtitle": "Public beta & 50 active wallets",
-    "lat": 28,
-    "lon": -158,
-    "coords": "28°N 158°W",
-    "region": "North Pacific · 3,000 m",
+    "subtitle": "MVP & launch stage · Live users",
+    "lat": 35,
+    "lon": 18,
+    "coords": "35°N 018°E",
+    "region": "Mediterranean · MVP & launch stage",
     "hue": "#5B91FF",
     "deep": "#030d2b",
     "horizon": "#3b6ef5",
@@ -196,45 +196,45 @@ export const OCEANS: readonly OceanDef[] = [
     "sun": "#c7dcff",
     "amp": 1.65,
     "aurora": 0.25,
-    "badge": "Stormrider",
-    "description": "Open your public testnet beta, onboard your first 50 unique wallets, publish a clear product landing page, and pass launch review.",
+    "badge": "Launcher",
+    "description": "Launch the MVP, onboard real users and start testing product-market demand.",
     "tasks": [
       {
         "id": "l1",
-        "title": "Open public testnet beta",
+        "title": "MVP Launch",
         "type": "chain",
-        "brief": "Point your public app at MST testnet. Verified once external addresses begin interacting with your contracts."
+        "brief": "Ship the live product, product website, domain, complete onboarding, product documentation, support channel, and user analytics."
       },
       {
         "id": "l2",
-        "title": "Onboard 50 unique wallets",
+        "title": "Product Readiness",
         "type": "chain",
-        "brief": "Reach 50 distinct wallets executing transactions against your testnet deployment."
+        "brief": "Resolve critical bugs, improve user experience, optimize performance, complete security review, and publish release notes."
       },
       {
         "id": "l3",
-        "title": "Publish your launch page",
+        "title": "GTM Launch",
         "type": "link",
-        "proof": "Launch page URL",
-        "brief": "Ship a public landing page explaining what your product does and how users can try it."
+        "proof": "Website & campaign URL",
+        "brief": "Execute launch campaign, product announcements, community launch, early-user onboarding, demo events, partnerships, and acquisition campaigns."
       },
       {
         "id": "l4",
-        "title": "Pass the launch readiness review",
+        "title": "Early Traction & Launcher Gate",
         "type": "review",
-        "proof": "Pitch deck URL",
-        "brief": "Present your metrics, architecture, and rollout plan to the Launcher review panel."
+        "proof": "Analytics & traction report URL",
+        "brief": "Track user registrations, active users, retention, on-chain activity, and early revenue; submit live MVP and traction report to unlock Level 6: Caribbean."
       }
     ]
   },
   {
     "n": "06",
     "name": "Mainnet",
-    "subtitle": "Security audit & production deploy",
-    "lat": -48,
-    "lon": -118,
-    "coords": "48°S 118°W",
-    "region": "South Pacific · 8,000 m",
+    "subtitle": "Traction & growth stage · Sustainable scale",
+    "lat": 18,
+    "lon": -74,
+    "coords": "18°N 074°W",
+    "region": "Caribbean · Traction & growth stage",
     "hue": "#ff5c5c",
     "deep": "#240504",
     "horizon": "#b83227",
@@ -242,38 +242,38 @@ export const OCEANS: readonly OceanDef[] = [
     "sun": "#ffc2b8",
     "amp": 1.25,
     "aurora": 0,
-    "badge": "Trench Diver",
-    "description": "Complete an independent security review, deploy audited contracts to MST Mainnet, and reach 100 production transactions.",
+    "badge": "Mainnet",
+    "description": "Move from early users to sustainable traction, with real product usage, real transactions where applicable, and a measurable growth strategy.",
     "tasks": [
       {
         "id": "m1",
-        "title": "Complete a security audit",
+        "title": "Mainnet Deployment",
         "type": "review",
-        "proof": "Audit report URL",
-        "brief": "Submit your third-party audit report and remediation notes to the MST security desk."
+        "proof": "Verified contract & MSTScan URL",
+        "brief": "Complete Mainnet deployment, smart contract verification, security and risk review, production release, real transaction flows, and product monitoring."
       },
       {
         "id": "m2",
-        "title": "Deploy to MST Mainnet",
+        "title": "Growth & GTM Scaling",
         "type": "chain",
-        "brief": "Deploy your audited contracts to production mainnet from your verified project wallet."
+        "brief": "Scale user acquisition, retention, transactions, partnerships, referral programs, community activation, and conversion funnel optimization."
       },
       {
         "id": "m3",
-        "title": "Reach 100 mainnet transactions",
+        "title": "Product & Business Metrics",
         "type": "chain",
-        "brief": "Hit 100 confirmed user transactions on MST Mainnet."
+        "brief": "Report MAU, returning users, transactions, unique wallets, revenue, conversion rate, retention, and social impact to unlock Level 7: Arctic."
       }
     ]
   },
   {
     "n": "07",
     "name": "Pioneer",
-    "subtitle": "Governance & founder mentorship",
+    "subtitle": "Final level · Selective · Ecosystem leader",
     "lat": 80,
     "lon": -10,
     "coords": "80°N 010°W",
-    "region": "Arctic · Open water",
+    "region": "Arctic · Final level · Selective",
     "hue": "#ffd27d",
     "deep": "#06151c",
     "horizon": "#d4e2c8",
@@ -281,28 +281,28 @@ export const OCEANS: readonly OceanDef[] = [
     "sun": "#fff5d6",
     "amp": 0.42,
     "aurora": 1,
-    "badge": "Pioneer's Crown",
-    "description": "Graduate into network stewardship: mentor an incoming Genesis founder, submit a governance proposal, and publish your build retrospective.",
+    "badge": "Pioneer",
+    "description": "Scale your startup, strengthen your business, create meaningful impact on MST Blockchain and become a Pioneer builder. Arctic represents the final 1% of the journey.",
     "tasks": [
       {
         "id": "x1",
-        "title": "Mentor a Genesis founder",
+        "title": "Scale the Product & Business Growth",
         "type": "review",
-        "proof": "Mentoring notes URL",
-        "brief": "Pair with a Phase 01 founder through their first deployment and confirm completion."
+        "proof": "Scale & growth metrics URL",
+        "brief": "Scale product infrastructure, roadmap, UX, security and reliability while driving revenue growth, partnerships, enterprise customers, and expansion."
       },
       {
         "id": "x2",
-        "title": "Submit a governance proposal",
+        "title": "Startup Sustainability & Ecosystem",
         "type": "chain",
-        "brief": "Submit an on-chain improvement or ecosystem proposal through MST governance."
+        "brief": "Deliver 12-month business & financial projections, funding/team/compliance plan, mentor new builders, participate in MST events, and build integrations."
       },
       {
         "id": "x3",
-        "title": "Publish your build retrospective",
+        "title": "Pioneer Review & Final Recognition",
         "type": "link",
-        "proof": "Article URL",
-        "brief": "Write up what you built, key architectural tradeoffs, and advice for incoming cohorts."
+        "proof": "Founder presentation & dossier URL",
+        "brief": "Complete founder presentation, product showcase, business & traction review, and ecosystem impact report to earn the Pioneer badge, certificate, and featured recognition."
       }
     ]
   }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/chrome/AppHeader";
 import { TransitionCaption } from "@/components/chrome/TransitionCaption";
 import { Veil } from "@/components/chrome/Veil";
@@ -32,6 +33,7 @@ import {
 } from "@/features/journey/selectors";
 
 function SevenOceansShell() {
+  const router = useRouter();
   const {
     stageRef,
     markerRef,
@@ -46,7 +48,6 @@ function SevenOceansShell() {
     dive,
     toWorld,
     crossTo,
-    goHero,
     selectOcean,
     hoverOcean,
     verifyTask,
@@ -113,8 +114,7 @@ function SevenOceansShell() {
         variant={ui.view}
         uiOpacity={uiOpacity}
         uiPE={uiPE}
-        onGoHero={goHero}
-        onEnterWorld={() => void switchView("world")}
+        onGoHome={() => router.push("/")}
         onBackToWorld={() => void toWorld(ui.ocean)}
         onToggleLog={toggleLog}
       />

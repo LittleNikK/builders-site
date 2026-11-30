@@ -40,7 +40,6 @@ export async function createWorld(
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
     powerPreference: "high-performance",
-    preserveDrawingBuffer: true,
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   const cv = renderer.domElement;
@@ -135,7 +134,7 @@ export async function createWorld(
   };
 
   const planet = new THREE.Mesh(
-    new THREE.SphereGeometry(1, 256, 192),
+    new THREE.SphereGeometry(1, 128, 96),
     new THREE.ShaderMaterial({
       uniforms: pU,
       vertexShader: PLANET_V,
@@ -151,7 +150,7 @@ export async function createWorld(
     uR: { value: 1.075 },
   };
   const atm = new THREE.Mesh(
-    new THREE.SphereGeometry(1.075, 96, 64),
+    new THREE.SphereGeometry(1.075, 64, 48),
     new THREE.ShaderMaterial({
       uniforms: atmU,
       vertexShader: ATM_V,
@@ -1469,6 +1468,8 @@ export async function createWorld(
       cv.remove();
     },
   };
+
+  renderer.compile(world, camera);
 
   return api;
 }

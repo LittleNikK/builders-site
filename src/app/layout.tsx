@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo, Source_Code_Pro, Syne } from "next/font/google";
 import "./globals.css";
+import "./site.css";
 
 const archivo = Archivo({
   variable: "--font-archivo",
@@ -25,9 +26,9 @@ const sourceCodePro = Source_Code_Pro({
 });
 
 export const metadata: Metadata = {
-  title: "MST Startup Builder — Seven Oceans",
+  title: "MST Startup Builder — from idea to Pioneer",
   description:
-    "Build and launch on MST in seven stages across the Seven Oceans.",
+    "A seven-checkpoint program that takes you from your first wallet to a scaled, certified Pioneer startup.",
 };
 
 export const viewport: Viewport = {
