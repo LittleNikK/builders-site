@@ -2,29 +2,46 @@
 
 import type {
   AcademyCourse,
+  CmsEvent,
+  DirectoryProject,
   MstSiteData,
   PublicPageView,
-  SiteEvent,
-  SiteProject,
 } from "@/features/site/types";
 import { cn } from "@/lib/cn";
+
+function formatEventDate(iso: string) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString("en-US", {
+    month: "short",
+    day: "2-digit",
+    year: "numeric",
+  });
+}
 
 export interface SubpagesProps {
   page: PublicPageView;
   site: MstSiteData;
   eventFilter: string;
   onEventFilter: (f: string) => void;
-  activeEvent: SiteEvent;
+  cmsEvents: CmsEvent[];
+  activeEvent: CmsEvent | null;
+  eventsLoading: boolean;
+  eventsError: string | null;
+  onRetryEvents: () => void;
   onOpenEvent: (id: string) => void;
-  regName: string;
-  onRegName: (v: string) => void;
-  regEmail: string;
-  onRegEmail: (v: string) => void;
-  onSubmitEventReg: () => void;
   projectFilter: string;
   onProjectFilter: (f: string) => void;
-  filteredProjects: SiteProject[];
-  activeProject: SiteProject;
+  filteredProjects: DirectoryProject[];
+  activeProject: DirectoryProject | null;
+  projectsLoading: boolean;
+  projectsError: string | null;
+  projectsAuthRequired: boolean;
+  onRetryProjects: () => void;
+  onGoToDashboard: () => void;
+  projectReturnPage: PublicPageView;
+  onBackFromProject: () => void;
   onOpenProject: (id: string) => void;
   submitProjectOpen: boolean;
   onToggleSubmitProject: () => void;
@@ -55,17 +72,23 @@ export function Subpages({
   site,
   eventFilter,
   onEventFilter,
+  cmsEvents,
   activeEvent,
+  eventsLoading,
+  eventsError,
+  onRetryEvents,
   onOpenEvent,
-  regName,
-  onRegName,
-  regEmail,
-  onRegEmail,
-  onSubmitEventReg,
   projectFilter,
   onProjectFilter,
   filteredProjects,
   activeProject,
+  projectsLoading,
+  projectsError,
+  projectsAuthRequired,
+  onRetryProjects,
+  onGoToDashboard,
+  projectReturnPage,
+  onBackFromProject,
   onOpenProject,
   submitProjectOpen,
   onToggleSubmitProject,
@@ -90,12 +113,29 @@ export function Subpages({
   onNavigate,
   onToast,
 }: SubpagesProps) {
-  const filteredEvents = site.events.filter((ev) => {
+  const eventTags = Array.from(
+    new Set(cmsEvents.map((ev) => ev.tag).filter(Boolean)),
+  );
+  const hasUpcoming = cmsEvents.some(
+    (ev) => ev.phase?.toLowerCase() === "upcoming",
+  );
+  const hasPast = cmsEvents.some((ev) => ev.phase?.toLowerCase() === "past");
+  const eventFilters = [
+    "All",
+    ...eventTags,
+    ...(hasUpcoming ? ["Upcoming"] : []),
+    ...(hasPast ? ["Past"] : []),
+  ];
+
+  const filteredEvents = cmsEvents.filter((ev) => {
     if (eventFilter === "All") return true;
-    if (eventFilter === "Open")
-      return ev.status === "Open" || ev.status === "Live";
-    if (eventFilter === "Past") return ev.status === "Past";
-    return ev.type === eventFilter;
+    if (eventFilter === "Upcoming") {
+      return ev.phase?.toLowerCase() === "upcoming";
+    }
+    if (eventFilter === "Past") {
+      return ev.phase?.toLowerCase() === "past";
+    }
+    return ev.tag === eventFilter;
   });
 
   if (page === "events") {
@@ -103,17 +143,18 @@ export function Subpages({
       <section className="site-section">
         <div className="section-head">
           <div>
-            <span className="section-kicker">Events &amp; Buildathons</span>
-            <h1 className="section-title">Find your next build</h1>
+            <span className="section-kicker">Events &amp; CampusVerse</span>
+            <h1 className="section-title">MST Blockchain Events</h1>
             <p className="section-sub">
-              Hackathons, 48-hour buildathons, CampusVerse workshops, and global
-              summits on MST Chain.
+              Campus initiatives, academic partnerships, workshops, and
+              buildathons across the MST ecosystem.
             </p>
           </div>
         </div>
-        <div className="filter-bar">
-          {["All", "Buildathon", "Campus", "Summit", "Open", "Past"].map(
-            (lbl) => (
+
+        {eventFilters.length > 1 && (
+          <div className="filter-bar">
+            {eventFilters.map((lbl) => (
               <button
                 key={lbl}
                 type="button"
@@ -125,68 +166,218 @@ export function Subpages({
               >
                 {lbl}
               </button>
-            ),
-          )}
-        </div>
-        <div className="grid-3">
-          {filteredEvents.map((ev) => (
-            <div
-              key={ev.id}
-              className="glass-panel glass-panel-hover"
-              onClick={() => onOpenEvent(ev.id)}
-              style={{ cursor: "pointer" }}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") onOpenEvent(ev.id);
-              }}
+            ))}
+          </div>
+        )}
+
+        {eventsLoading ? (
+          <div className="glass-panel">
+            <p style={{ fontSize: "14px", color: "#4B5563" }}>
+              Loading events from CMS…
+            </p>
+          </div>
+        ) : eventsError ? (
+          <div className="glass-panel" style={{ gap: "12px" }}>
+            <h2 style={{ fontSize: "19px", fontWeight: 600, color: "#111111" }}>
+              Could not load events
+            </h2>
+            <p style={{ fontSize: "14px", color: "#B91C1C" }}>{eventsError}</p>
+            <button
+              type="button"
+              onClick={onRetryEvents}
+              className="btn-site-ghost"
+              style={{ alignSelf: "flex-start" }}
             >
-              <div className="flex-between">
-                <span className="pill-tag pill-tag-blue">
-                  {ev.type} · {ev.format}
-                </span>
-                <span className="pill-tag">{ev.badge}</span>
-              </div>
-              <h2 style={{ fontSize: "19px", fontWeight: 600 }}>{ev.title}</h2>
-              <p
-                style={{
-                  fontSize: "13.5px",
-                  lineHeight: 1.5,
-                  color: "rgba(255,255,255,.72)",
-                }}
-              >
-                {ev.summary}
-              </p>
-              <span
-                style={{ fontSize: "12px", color: "rgba(255,255,255,.58)" }}
-              >
-                {ev.date} · {ev.location}
-              </span>
-              <div
-                style={{
-                  marginTop: "auto",
-                  paddingTop: "12px",
-                  borderTop: "1px solid rgba(255,255,255,.08)",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                }}
-              >
-                <span style={{ fontSize: "12px", color: "#6EE7B7" }}>
-                  {ev.prizePool}
-                </span>
-                <span style={{ fontSize: "12.5px", fontWeight: 600 }}>
-                  Open →
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
+              Retry
+            </button>
+          </div>
+        ) : filteredEvents.length === 0 ? (
+          <div className="glass-panel">
+            <p style={{ fontSize: "14px", color: "#4B5563" }}>
+              No events found for &ldquo;{eventFilter}&rdquo;.
+            </p>
+          </div>
+        ) : (
+          <div className="grid-3">
+            {filteredEvents.map((ev) => {
+              const formattedDate = formatEventDate(ev.eventDate);
+              const isPast = ev.phase?.toLowerCase() === "past";
+              const titleText = ev.subHeading || ev.heading;
+
+              return (
+                <div
+                  key={ev.id}
+                  className="glass-panel glass-panel-hover"
+                  onClick={() => onOpenEvent(ev.id)}
+                  style={{
+                    cursor: "pointer",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "12px",
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") onOpenEvent(ev.id);
+                  }}
+                >
+                  {ev.cardImage && (
+                    <div
+                      style={{
+                        width: "100%",
+                        aspectRatio: "16 / 10",
+                        borderRadius: "14px",
+                        overflow: "hidden",
+                        background: "#F3F4F6",
+                      }}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={ev.cardImage}
+                        alt={titleText}
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          objectFit: "cover",
+                          display: "block",
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "8px",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    {ev.tag ? (
+                      <span className="pill-tag pill-tag-blue">{ev.tag}</span>
+                    ) : (
+                      <span />
+                    )}
+                    {ev.phase && (
+                      <span
+                        className={cn(
+                          "pill-tag",
+                          !isPast && "pill-tag-green",
+                        )}
+                      >
+                        {isPast ? "Past" : ev.phase}
+                      </span>
+                    )}
+                  </div>
+
+                  <div>
+                    {ev.subHeading && ev.heading && (
+                      <span
+                        style={{
+                          display: "block",
+                          fontFamily: "var(--font-mono)",
+                          fontSize: "11px",
+                          fontWeight: 600,
+                          color: "#0016CB",
+                          textTransform: "uppercase",
+                          letterSpacing: "0.06em",
+                          marginBottom: "4px",
+                        }}
+                      >
+                        {ev.heading}
+                      </span>
+                    )}
+                    <h2
+                      style={{
+                        fontSize: "18px",
+                        fontWeight: 700,
+                        lineHeight: 1.3,
+                        color: "#111111",
+                        margin: 0,
+                      }}
+                    >
+                      {titleText}
+                    </h2>
+                  </div>
+
+                  {ev.description && (
+                    <p
+                      style={{
+                        fontSize: "13.5px",
+                        lineHeight: 1.5,
+                        color: "#4B5563",
+                        margin: 0,
+                        display: "-webkit-box",
+                        WebkitLineClamp: 3,
+                        WebkitBoxOrient: "vertical",
+                        overflow: "hidden",
+                      }}
+                    >
+                      {ev.description}
+                    </p>
+                  )}
+
+                  <div
+                    style={{
+                      marginTop: "auto",
+                      paddingTop: "10px",
+                      borderTop: "1px solid #F1F5F9",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "8px",
+                      fontSize: "12px",
+                      color: "#6B7280",
+                    }}
+                  >
+                    <span>
+                      {[formattedDate, ev.venue].filter(Boolean).join(" · ")}
+                    </span>
+                    <span style={{ color: "#0016CB", fontWeight: 600 }}>
+                      Open →
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
     );
   }
 
   if (page === "event-detail") {
+    if (!activeEvent) {
+      return (
+        <section className="site-section">
+          <button
+            type="button"
+            onClick={() => onNavigate("events")}
+            className="btn-site-ghost"
+            style={{ marginBottom: "24px" }}
+          >
+            ← All Events
+          </button>
+          <div className="glass-panel">
+            <p style={{ fontSize: "14px", color: "#4B5563" }}>
+              {eventsLoading
+                ? "Loading event details…"
+                : "Select an event from the Events page."}
+            </p>
+          </div>
+        </section>
+      );
+    }
+
+    const formattedDate = formatEventDate(activeEvent.eventDate);
+    const isPast = activeEvent.phase?.toLowerCase() === "past";
+    const actionHref = activeEvent.ctaLink || activeEvent.bookingLink;
+    const actionLabel = activeEvent.ctaLabel || "Register / Learn More ↗";
+    const galleryImages = Array.isArray(activeEvent.media)
+      ? activeEvent.media.filter((m) => m?.url)
+      : [];
+
     return (
       <section className="site-section">
         <button
@@ -197,135 +388,135 @@ export function Subpages({
         >
           ← All Events
         </button>
+
         <div
           className="glass-panel"
-          style={{ gap: "18px", marginBottom: "24px" }}
+          style={{ gap: "16px", marginBottom: "24px" }}
         >
-          <div className="flex-between" style={{ flexWrap: "wrap" }}>
-            <div style={{ display: "flex", gap: "8px" }}>
-              <span className="pill-tag pill-tag-blue">{activeEvent.type}</span>
-              <span className="pill-tag pill-tag-green">
-                {activeEvent.badge}
-              </span>
-            </div>
-            <span
-              style={{ fontSize: "13px", color: "#6EE7B7", fontWeight: 600 }}
-            >
-              {activeEvent.prizePool}
-            </span>
-          </div>
-          <h1 className="section-title">{activeEvent.title}</h1>
-          <p className="section-sub" style={{ marginTop: 0 }}>
-            {activeEvent.summary}
-          </p>
           <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "18px",
-              fontSize: "13px",
-              color: "rgba(255,255,255,.7)",
-            }}
+            className="flex-between"
+            style={{ flexWrap: "wrap", gap: "10px" }}
           >
-            <span>Date: {activeEvent.date}</span>
-            <span>Location: {activeEvent.location}</span>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              {activeEvent.tag && (
+                <span className="pill-tag pill-tag-blue">
+                  {activeEvent.tag}
+                </span>
+              )}
+              {activeEvent.phase && (
+                <span
+                  className={cn("pill-tag", !isPast && "pill-tag-green")}
+                >
+                  {isPast ? "Past Event" : activeEvent.phase}
+                </span>
+              )}
+            </div>
+            {(formattedDate || activeEvent.venue) && (
+              <span style={{ fontSize: "13px", color: "#4B5563" }}>
+                {[formattedDate, activeEvent.venue]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            )}
           </div>
+
+          <div>
+            {activeEvent.heading && activeEvent.subHeading && (
+              <span
+                style={{
+                  display: "block",
+                  fontFamily: "var(--font-mono)",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  color: "#0016CB",
+                  textTransform: "uppercase",
+                  letterSpacing: "0.08em",
+                  marginBottom: "6px",
+                }}
+              >
+                {activeEvent.heading}
+              </span>
+            )}
+            <h1 className="section-title" style={{ marginBottom: "8px" }}>
+              {activeEvent.subHeading || activeEvent.heading}
+            </h1>
+            {activeEvent.description && (
+              <p className="section-sub" style={{ marginTop: 0 }}>
+                {activeEvent.description}
+              </p>
+            )}
+          </div>
+
+          {actionHref && (
+            <div>
+              <a
+                href={actionHref}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-site-primary"
+              >
+                {actionLabel}
+              </a>
+            </div>
+          )}
         </div>
 
-        <div className="grid-2">
-          <div className="glass-panel">
-            <span className="section-kicker">Tracks &amp; Schedule</span>
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "8px",
-                marginBottom: "8px",
-              }}
-            >
-              {activeEvent.tracks.map((tr) => (
-                <span key={tr} className="pill-tag">
-                  {tr}
-                </span>
+        {Array.isArray(activeEvent.keyTopics) &&
+          activeEvent.keyTopics.length > 0 && (
+            <div className="grid-2" style={{ marginBottom: "24px" }}>
+              {activeEvent.keyTopics.map((topic, idx) => (
+                <div
+                  key={`${topic.heading}-${idx}`}
+                  className="glass-panel"
+                  style={{ gap: "8px" }}
+                >
+                  <span className="section-kicker">{topic.heading}</span>
+                  <p
+                    style={{
+                      fontSize: "14px",
+                      lineHeight: 1.6,
+                      color: "#374151",
+                      margin: 0,
+                    }}
+                  >
+                    {topic.description}
+                  </p>
+                </div>
               ))}
             </div>
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: "10px",
-                marginTop: "8px",
-              }}
-            >
-              {activeEvent.schedule.map((sc) => (
+          )}
+
+        {galleryImages.length > 0 && (
+          <div className="glass-panel" style={{ gap: "14px" }}>
+            <span className="section-kicker">Event Highlights</span>
+            <div className="grid-3">
+              {galleryImages.map((item, idx) => (
                 <div
-                  key={sc.time + sc.item}
+                  key={`${item.url}-${idx}`}
                   style={{
-                    padding: "10px 0",
-                    borderBottom: "1px solid rgba(255,255,255,.08)",
+                    width: "100%",
+                    aspectRatio: "16 / 10",
+                    borderRadius: "14px",
+                    overflow: "hidden",
+                    background: "#F3F4F6",
                   }}
                 >
-                  <div
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={item.url}
+                    alt={`${activeEvent.heading} highlight ${idx + 1}`}
                     style={{
-                      fontFamily: "var(--font-mono)",
-                      fontSize: "11px",
-                      color: "#7FA8FF",
+                      width: "100%",
+                      height: "100%",
+                      objectFit: "cover",
+                      display: "block",
                     }}
-                  >
-                    {sc.time}
-                  </div>
-                  <div
-                    style={{
-                      fontSize: "13.5px",
-                      color: "rgba(255,255,255,.86)",
-                    }}
-                  >
-                    {sc.item}
-                  </div>
+                  />
                 </div>
               ))}
             </div>
           </div>
-
-          <div className="glass-panel">
-            <span className="section-kicker">
-              Register for {activeEvent.title}
-            </span>
-            <h3 style={{ fontSize: "19px", fontWeight: 600 }}>
-              Reserve your builder spot
-            </h3>
-            <input
-              value={regName}
-              onChange={(e) => onRegName(e.target.value)}
-              placeholder="Builder or Team Name"
-              className="site-input"
-            />
-            <input
-              value={regEmail}
-              onChange={(e) => onRegEmail(e.target.value)}
-              placeholder="Email or Telegram handle"
-              className="site-input"
-            />
-            <button
-              type="button"
-              onClick={onSubmitEventReg}
-              className="btn-site-primary"
-              style={{ height: "42px", marginTop: "4px" }}
-            >
-              Confirm Registration →
-            </button>
-            <div
-              style={{
-                marginTop: "10px",
-                fontSize: "12px",
-                color: "rgba(255,255,255,.58)",
-              }}
-            >
-              Sponsors: {activeEvent.sponsors.join(" · ")} · Judges:{" "}
-              {activeEvent.judges.join(" · ")}
-            </div>
-          </div>
-        </div>
+        )}
       </section>
     );
   }
@@ -345,13 +536,6 @@ export function Subpages({
             </p>
           </div>
           <div style={{ display: "flex", gap: "10px" }}>
-            <button
-              type="button"
-              onClick={() => onNavigate("leaderboard")}
-              className="btn-site-ghost"
-            >
-              Leaderboard
-            </button>
             <button
               type="button"
               onClick={onToggleSubmitProject}
@@ -408,7 +592,7 @@ export function Subpages({
         )}
 
         <div className="filter-bar">
-          {["All", "Mainnet", "Testnet", "Winners"].map((lbl) => (
+          {["All", "Testnet", "Certified", "In Progress"].map((lbl) => (
             <button
               key={lbl}
               type="button"
@@ -423,185 +607,528 @@ export function Subpages({
           ))}
         </div>
 
-        <div className="grid-2">
-          {filteredProjects.map((p) => (
-            <div
-              key={p.id}
-              className="glass-panel glass-panel-hover"
-              onClick={() => onOpenProject(p.id)}
-              style={{ cursor: "pointer" }}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") onOpenProject(p.id);
-              }}
-            >
-              <div className="flex-between">
-                <span className="pill-tag pill-tag-green">{p.badge}</span>
-                <span className="pill-tag">{p.oceanLabel}</span>
-              </div>
-              <h2 style={{ fontSize: "21px", fontWeight: 600 }}>{p.name}</h2>
-              <p style={{ fontSize: "14px", color: "rgba(255,255,255,.74)" }}>
-                {p.tagline}
-              </p>
-              <div
-                style={{
-                  display: "flex",
-                  gap: "18px",
-                  fontSize: "12.5px",
-                  color: "rgba(255,255,255,.6)",
-                  marginTop: "4px",
-                }}
+        {projectsLoading ? (
+          <div className="glass-panel">
+            <p style={{ fontSize: "14px", color: "#4B5563" }}>
+              Loading projects from MST database…
+            </p>
+          </div>
+        ) : projectsAuthRequired ? (
+          <div className="glass-panel" style={{ gap: "12px" }}>
+            <h2 style={{ fontSize: "19px", fontWeight: 600, color: "#111111" }}>
+              Sign in to view the Projects Directory
+            </h2>
+            <p style={{ fontSize: "14px", color: "#4B5563" }}>
+              The live Projects Directory requires an authenticated MST Builder
+              session. Sign in on the Builder Dashboard and return here to
+              browse all projects from the database.
+            </p>
+            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={onGoToDashboard}
+                className="btn-site-primary"
               >
-                <span>
-                  Released:{" "}
-                  <strong style={{ color: "#FFFFFF" }}>
-                    {p.grantReleased}
-                  </strong>
-                </span>
-                <span>
-                  Transactions:{" "}
-                  <strong style={{ color: "#FFFFFF" }}>{p.txCount}</strong>
-                </span>
-                <span>
-                  Wallets:{" "}
-                  <strong style={{ color: "#FFFFFF" }}>{p.wallets}</strong>
-                </span>
-              </div>
+                Sign In on Builder Dashboard →
+              </button>
+              <button
+                type="button"
+                onClick={onRetryProjects}
+                className="btn-site-ghost"
+              >
+                Retry
+              </button>
             </div>
-          ))}
-        </div>
+          </div>
+        ) : projectsError ? (
+          <div className="glass-panel" style={{ gap: "12px" }}>
+            <h2 style={{ fontSize: "19px", fontWeight: 600, color: "#111111" }}>
+              Could not load Projects Directory
+            </h2>
+            <p style={{ fontSize: "14px", color: "#B91C1C" }}>
+              {projectsError}
+            </p>
+            <button
+              type="button"
+              onClick={onRetryProjects}
+              className="btn-site-ghost"
+              style={{ alignSelf: "flex-start" }}
+            >
+              Retry
+            </button>
+          </div>
+        ) : filteredProjects.length === 0 ? (
+          <div className="glass-panel">
+            <p style={{ fontSize: "14px", color: "#4B5563" }}>
+              No projects found in the database for &ldquo;{projectFilter}&rdquo;.
+            </p>
+          </div>
+        ) : (
+          <div className="grid-2">
+            {filteredProjects.map((p) => {
+              const totalLevels = p.totalLevels || 7;
+              const progressPct = Math.max(
+                0,
+                Math.min(100, Math.round((p.levelsCompleted / totalLevels) * 100)),
+              );
+              const levelPill = p.currentLevel
+                ? `L${p.currentLevel.levelId} · ${p.currentLevel.name}`
+                : `${p.levelsCompleted}/${totalLevels} Levels`;
+
+              return (
+                <div
+                  key={p.id}
+                  className="glass-panel glass-panel-hover"
+                  onClick={() => onOpenProject(p.id)}
+                  style={{
+                    cursor: "pointer",
+                    display: "flex",
+                    flexDirection: "column",
+                    justifyContent: "space-between",
+                    gap: "12px",
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") onOpenProject(p.id);
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "8px",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "8px",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        {p.category && (
+                          <span className="pill-tag pill-tag-blue">
+                            {p.category}
+                          </span>
+                        )}
+                        {p.certified && (
+                          <span className="pill-tag pill-tag-green">
+                            Certified
+                          </span>
+                        )}
+                      </div>
+                      <span className="pill-tag">{levelPill}</span>
+                    </div>
+
+                    <div>
+                      <h2
+                        style={{
+                          fontSize: "20px",
+                          fontWeight: 700,
+                          color: "#111111",
+                          letterSpacing: "-0.015em",
+                          margin: 0,
+                        }}
+                      >
+                        {p.projectName}
+                      </h2>
+                      <div
+                        style={{
+                          fontSize: "12.5px",
+                          color: "#6B7280",
+                          marginTop: "3px",
+                        }}
+                      >
+                        {p.founderName}
+                        {p.teamName ? ` · Team ${p.teamName}` : ""}
+                      </div>
+                    </div>
+
+                    {p.projectDescription && (
+                      <p
+                        style={{
+                          fontSize: "13.5px",
+                          lineHeight: 1.5,
+                          color: "#4B5563",
+                          margin: 0,
+                          display: "-webkit-box",
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: "vertical",
+                          overflow: "hidden",
+                        }}
+                      >
+                        {p.projectDescription}
+                      </p>
+                    )}
+                  </div>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "8px",
+                      paddingTop: "10px",
+                      borderTop: "1px solid #F1F5F9",
+                    }}
+                  >
+                    <div
+                      style={{
+                        height: "5px",
+                        width: "100%",
+                        borderRadius: "999px",
+                        background: "#E5E7EB",
+                        overflow: "hidden",
+                      }}
+                    >
+                      <div
+                        style={{
+                          height: "100%",
+                          width: `${progressPct}%`,
+                          borderRadius: "999px",
+                          background: p.certified ? "#047857" : "#0016CB",
+                        }}
+                      />
+                    </div>
+
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        fontSize: "12px",
+                        color: "#6B7280",
+                      }}
+                    >
+                      <span style={{ fontFamily: "var(--font-mono)" }}>
+                        {p.levelsCompleted}/{totalLevels} Levels
+                        {p.deployedOnMstTestnet ? " · Testnet Live" : ""}
+                      </span>
+                      <span style={{ color: "#0016CB", fontWeight: 600 }}>
+                        View Details →
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
     );
   }
 
   if (page === "project-detail") {
+    const backLabel =
+      projectReturnPage === "home"
+        ? "← Back to Home"
+        : "← Back to Projects Directory";
+
+    if (!activeProject) {
+      return (
+        <section className="site-section">
+          <button
+            type="button"
+            onClick={onBackFromProject}
+            className="btn-site-ghost"
+            style={{ marginBottom: "24px" }}
+          >
+            {backLabel}
+          </button>
+          <div className="glass-panel">
+            <p style={{ fontSize: "14px", color: "#4B5563" }}>
+              {projectsLoading
+                ? "Loading project details from MST database…"
+                : "Select a project from the Projects Directory."}
+            </p>
+          </div>
+        </section>
+      );
+    }
+
+    const totalLevels = activeProject.totalLevels || 7;
+    const progressPct = Math.max(
+      0,
+      Math.min(
+        100,
+        Math.round((activeProject.levelsCompleted / totalLevels) * 100),
+      ),
+    );
+    const detailLevelLabel = activeProject.currentLevel
+      ? `L${activeProject.currentLevel.levelId} · ${activeProject.currentLevel.name} (${activeProject.currentLevel.status})`
+      : `${activeProject.levelsCompleted}/${totalLevels} Levels`;
+
+    const hasLinks = Boolean(
+      activeProject.liveApplicationUrl ||
+        activeProject.githubRepoUrl ||
+        activeProject.demoVideoUrl,
+    );
+
     return (
       <section className="site-section">
         <button
           type="button"
-          onClick={() => onNavigate("showcase")}
+          onClick={onBackFromProject}
           className="btn-site-ghost"
           style={{ marginBottom: "24px" }}
         >
-          ← Back to Showcase
+          {backLabel}
         </button>
-        <div className="glass-panel" style={{ marginBottom: "20px" }}>
-          <div className="flex-between" style={{ flexWrap: "wrap" }}>
-            <div style={{ display: "flex", gap: "8px" }}>
-              <span className="pill-tag pill-tag-green">
-                {activeProject.badge}
-              </span>
-              <span className="pill-tag pill-tag-blue">
-                {activeProject.oceanLabel}
-              </span>
+
+        <div className="glass-panel" style={{ marginBottom: "20px", gap: "16px" }}>
+          <div className="flex-between" style={{ flexWrap: "wrap", gap: "10px" }}>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              {activeProject.category && (
+                <span className="pill-tag pill-tag-blue">
+                  {activeProject.category}
+                </span>
+              )}
+              <span className="pill-tag">{detailLevelLabel}</span>
+              {activeProject.certified && (
+                <span className="pill-tag pill-tag-green">
+                  Certified MST Startup
+                </span>
+              )}
+              {activeProject.deployedOnMstTestnet && (
+                <span className="pill-tag pill-tag-green">
+                  MST Testnet Live
+                </span>
+              )}
             </div>
-            <span style={{ fontSize: "12.5px", color: "rgba(255,255,255,.6)" }}>
-              {activeProject.category} · Updated {activeProject.lastUpdate}
+            <span style={{ fontSize: "13px", color: "#4B5563" }}>
+              Founder: <strong style={{ color: "#111111" }}>{activeProject.founderName}</strong>
+              {activeProject.teamName
+                ? ` · Team ${activeProject.teamName}`
+                : ""}
+              {activeProject.teamLeaderName &&
+              activeProject.teamLeaderName !== activeProject.founderName
+                ? ` · Lead: ${activeProject.teamLeaderName}`
+                : ""}
             </span>
           </div>
-          <h1 className="section-title">{activeProject.name}</h1>
-          <p className="section-sub" style={{ marginTop: 0 }}>
-            {activeProject.tagline}
-          </p>
+
+          <div>
+            <h1 className="section-title" style={{ marginBottom: "6px" }}>
+              {activeProject.projectName}
+            </h1>
+            {activeProject.projectDescription && (
+              <p className="section-sub" style={{ marginTop: 0 }}>
+                {activeProject.projectDescription}
+              </p>
+            )}
+          </div>
+
           <div
-            className="stats-strip"
-            style={{ margin: "8px 0 0", maxWidth: "100%" }}
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
+              gap: "12px",
+            }}
           >
-            <div className="stat-cell">
-              <span className="stat-val" style={{ fontSize: "22px" }}>
-                {activeProject.grantReleased}
-              </span>
-              <span className="stat-lbl">
-                Released of {activeProject.grantApproved}
-              </span>
+            <div
+              style={{
+                padding: "14px 16px",
+                borderRadius: "14px",
+                background: "#F8FAFC",
+                border: "1px solid #E5E7EB",
+              }}
+            >
+              <div
+                style={{
+                  fontFamily: "var(--font-mono)",
+                  fontSize: "20px",
+                  fontWeight: 700,
+                  color: "#111111",
+                }}
+              >
+                {activeProject.levelsCompleted}/{totalLevels}
+              </div>
+              <div style={{ fontSize: "12px", color: "#6B7280", marginTop: "2px" }}>
+                Levels Completed ({progressPct}%)
+              </div>
             </div>
-            <div className="stat-cell">
-              <span className="stat-val" style={{ fontSize: "22px" }}>
-                {activeProject.txCount}
-              </span>
-              <span className="stat-lbl">Verified Transactions</span>
+
+            {activeProject.currentLevel && (
+              <div
+                style={{
+                  padding: "14px 16px",
+                  borderRadius: "14px",
+                  background: "#F8FAFC",
+                  border: "1px solid #E5E7EB",
+                }}
+              >
+                <div
+                  style={{
+                    fontFamily: "var(--font-mono)",
+                    fontSize: "20px",
+                    fontWeight: 700,
+                    color: "#0016CB",
+                  }}
+                >
+                  Level {activeProject.currentLevel.levelId}
+                </div>
+                <div style={{ fontSize: "12px", color: "#6B7280", marginTop: "2px" }}>
+                  {activeProject.currentLevel.name} ·{" "}
+                  {activeProject.currentLevel.status}
+                </div>
+              </div>
+            )}
+
+            <div
+              style={{
+                padding: "14px 16px",
+                borderRadius: "14px",
+                background: "#F8FAFC",
+                border: "1px solid #E5E7EB",
+              }}
+            >
+              <div
+                style={{
+                  fontFamily: "var(--font-mono)",
+                  fontSize: "20px",
+                  fontWeight: 700,
+                  color: activeProject.deployedOnMstTestnet
+                    ? "#047857"
+                    : "#111111",
+                }}
+              >
+                {activeProject.deployedOnMstTestnet ? "Deployed" : "Pending"}
+              </div>
+              <div style={{ fontSize: "12px", color: "#6B7280", marginTop: "2px" }}>
+                MST Testnet Status
+              </div>
             </div>
-            <div className="stat-cell">
-              <span className="stat-val" style={{ fontSize: "22px" }}>
-                {activeProject.wallets}
-              </span>
-              <span className="stat-lbl">Unique Wallets</span>
-            </div>
-            <div className="stat-cell">
-              <span className="stat-val" style={{ fontSize: "22px" }}>
-                {activeProject.gtmFollowers}
-              </span>
-              <span className="stat-lbl">GTM Reach</span>
-            </div>
+
+            {activeProject.badges.length > 0 && (
+              <div
+                style={{
+                  padding: "14px 16px",
+                  borderRadius: "14px",
+                  background: "#F8FAFC",
+                  border: "1px solid #E5E7EB",
+                }}
+              >
+                <div
+                  style={{
+                    fontFamily: "var(--font-mono)",
+                    fontSize: "20px",
+                    fontWeight: 700,
+                    color: "#111111",
+                  }}
+                >
+                  {activeProject.badges.length}
+                </div>
+                <div style={{ fontSize: "12px", color: "#6B7280", marginTop: "2px" }}>
+                  Program Badges Earned
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="grid-2">
-          <div className="glass-panel">
-            <span className="section-kicker">Startup Overview</span>
-            <p style={{ fontSize: "13.5px", color: "rgba(255,255,255,.8)" }}>
-              <strong style={{ color: "#FFFFFF" }}>Problem:</strong>{" "}
-              {activeProject.problem}
-            </p>
-            <p style={{ fontSize: "13.5px", color: "rgba(255,255,255,.8)" }}>
-              <strong style={{ color: "#FFFFFF" }}>Solution:</strong>{" "}
-              {activeProject.solution}
-            </p>
-            <p style={{ fontSize: "13.5px", color: "rgba(255,255,255,.8)" }}>
-              <strong style={{ color: "#FFFFFF" }}>Why MST Chain:</strong>{" "}
-              {activeProject.whyMst}
-            </p>
-            <span className="section-kicker" style={{ marginTop: "8px" }}>
-              Build Log
-            </span>
-            {activeProject.buildLog.map((bl) => (
-              <div
-                key={bl.week}
+        {(activeProject.mstUsage ||
+          activeProject.mstTestnetContractAddress ||
+          hasLinks ||
+          activeProject.badges.length > 0) && (
+          <div className="glass-panel" style={{ gap: "14px" }}>
+            <span className="section-kicker">Project Details &amp; Links</span>
+
+            {activeProject.mstUsage && (
+              <p style={{ fontSize: "14px", color: "#374151", margin: 0 }}>
+                <strong style={{ color: "#111111" }}>MST Chain Usage:</strong>{" "}
+                {activeProject.mstUsage}
+              </p>
+            )}
+
+            {activeProject.mstTestnetContractAddress && (
+              <p
                 style={{
-                  padding: "8px 0",
-                  borderBottom: "1px solid rgba(255,255,255,.08)",
-                  fontSize: "13px",
+                  fontSize: "13.5px",
+                  color: "#374151",
+                  margin: 0,
+                  wordBreak: "break-all",
                 }}
               >
-                <span
-                  style={{ fontFamily: "var(--font-mono)", color: "#7FA8FF" }}
-                >
-                  {bl.week}
-                </span>{" "}
-                · {bl.text}
-              </div>
-            ))}
-          </div>
+                <strong style={{ color: "#111111" }}>Testnet Contract:</strong>{" "}
+                <span style={{ fontFamily: "var(--font-mono)", color: "#0016CB" }}>
+                  {activeProject.mstTestnetContractAddress}
+                </span>
+              </p>
+            )}
 
-          <div className="glass-panel">
-            <span className="section-kicker">Milestone Grant Ledger</span>
-            {activeProject.grants.map((gr) => (
+            {activeProject.badges.length > 0 && (
               <div
-                key={gr.milestone}
                 style={{
                   display: "flex",
-                  justifyContent: "space-between",
                   alignItems: "center",
-                  padding: "10px 0",
-                  borderBottom: "1px solid rgba(255,255,255,.08)",
+                  flexWrap: "wrap",
+                  gap: "8px",
                 }}
               >
-                <div>
-                  <div style={{ fontSize: "13.5px", fontWeight: 500 }}>
-                    {gr.milestone}
-                  </div>
-                  <div
-                    style={{ fontSize: "12px", color: "rgba(255,255,255,.58)" }}
-                  >
-                    {gr.amount}
-                  </div>
-                </div>
-                <span className="pill-tag">{gr.status}</span>
+                <strong style={{ fontSize: "13.5px", color: "#111111" }}>
+                  Badges:
+                </strong>
+                {activeProject.badges.map((badge) => (
+                  <span key={badge} className="pill-tag pill-tag-green">
+                    {badge}
+                  </span>
+                ))}
               </div>
-            ))}
+            )}
+
+            {hasLinks && (
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "10px",
+                  paddingTop: "4px",
+                }}
+              >
+                {activeProject.liveApplicationUrl && (
+                  <a
+                    href={activeProject.liveApplicationUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn-site-primary"
+                  >
+                    Live Application ↗
+                  </a>
+                )}
+                {activeProject.githubRepoUrl && (
+                  <a
+                    href={activeProject.githubRepoUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn-site-ghost"
+                  >
+                    GitHub Repository ↗
+                  </a>
+                )}
+                {activeProject.demoVideoUrl && (
+                  <a
+                    href={activeProject.demoVideoUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn-site-ghost"
+                  >
+                    Demo Video ↗
+                  </a>
+                )}
+              </div>
+            )}
           </div>
-        </div>
+        )}
       </section>
     );
   }
@@ -1034,67 +1561,6 @@ export function Subpages({
     );
   }
 
-  return (
-    <section className="site-section">
-      <div className="section-head">
-        <div>
-          <span className="section-kicker">About MST Build</span>
-          <h1 className="section-title">
-            Make blockchain practical. Build open, trusted systems.
-          </h1>
-          <p className="section-sub">
-            MST Chain combines 4,000+ TPS performance and 86,000+ validators
-            with a structured accelerator that funds execution, not slide
-            decks.
-          </p>
-        </div>
-      </div>
-      <div className="grid-2">
-        <div className="glass-panel">
-          <span className="section-kicker">Ambassador Program</span>
-          <h3 style={{ fontSize: "20px", fontWeight: 600 }}>
-            Lead campus clubs &amp; local builder meetups
-          </h3>
-          <p style={{ fontSize: "13.5px", color: "rgba(255,255,255,.72)" }}>
-            Represent MST Chain at your university, host CampusVerse workshops,
-            and help incoming teams enter Level 01 · Genesis.
-          </p>
-          <button
-            type="button"
-            onClick={() => onToast("Campus Ambassador application submitted.")}
-            className="btn-site-primary"
-            style={{ alignSelf: "flex-start", height: "40px" }}
-          >
-            Apply as Ambassador →
-          </button>
-        </div>
-        <div className="glass-panel">
-          <span className="section-kicker">Sponsors &amp; Partners</span>
-          <h3 style={{ fontSize: "20px", fontWeight: 600 }}>
-            Ecosystem collaborators
-          </h3>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-            {site.partners.map((pt) => (
-              <span
-                key={pt}
-                className="pill-tag"
-                style={{ padding: "7px 14px" }}
-              >
-                {pt}
-              </span>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate("grants")}
-            className="btn-site-ghost"
-            style={{ alignSelf: "flex-start", marginTop: "auto" }}
-          >
-            Partner with MST →
-          </button>
-        </div>
-      </div>
-    </section>
-  );
+  return null;
 }
 

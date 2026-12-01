@@ -9,6 +9,7 @@ export interface AppHeaderProps {
   uiOpacity: number;
   uiPE: "auto" | "none";
   onGoHome: () => void;
+  onGoBack: () => void;
   onBackToWorld: () => void;
   onToggleLog: (e?: React.SyntheticEvent) => void;
 }
@@ -18,6 +19,7 @@ export function AppHeader({
   uiOpacity,
   uiPE,
   onGoHome,
+  onGoBack,
   onBackToWorld,
   onToggleLog,
 }: AppHeaderProps) {
@@ -27,12 +29,10 @@ export function AppHeader({
       className="hero-brand text-left"
       onClick={onGoHome}
     >
-      <LogoIcon />
+      <LogoIcon className="text-white" />
       <div className="hero-brand-text">
         <span className="hero-brand-title">MST BLOCKCHAIN</span>
-        <span className="hero-brand-sub">
-          YOUR PATH TO A DECENTRALIZED FUTURE
-        </span>
+        <span className="hero-brand-sub">STARTUP BUILDER</span>
       </div>
     </button>
   );
@@ -62,7 +62,7 @@ export function AppHeader({
         <BracketButton onClick={onToggleLog}>ACTIVITY LOGS</BracketButton>
         <BracketButton
           muted
-          onClick={variant === "sea" ? onBackToWorld : onGoHome}
+          onClick={variant === "sea" ? onBackToWorld : onGoBack}
         >
           {variant === "sea" ? "← PHASES" : "← BACK"}
         </BracketButton>

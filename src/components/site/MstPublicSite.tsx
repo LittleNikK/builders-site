@@ -3,9 +3,20 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GrainOverlay } from "@/components/ui/GrainOverlay";
+import {
+  getAuthToken,
+  getProjectsDirectory,
+  ROUTES,
+  saveProjectSetup,
+} from "@/config/app";
 import { useEngine } from "@/features/journey/useEngine";
 import { MST_SITE } from "@/features/site/site.data";
-import type { PublicPageView, SiteProject } from "@/features/site/types";
+import type {
+  CmsEvent,
+  DirectoryProject,
+  PublicPageView,
+  SiteProject,
+} from "@/features/site/types";
 import { cn } from "@/lib/cn";
 import { useEscapeKey } from "@/lib/hooks/useEscapeKey";
 import { useViewport } from "@/lib/hooks/useViewport";
@@ -21,7 +32,6 @@ export function MstPublicSite() {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const markerRef = useRef<HTMLDivElement | null>(null);
   const scrollShellRef = useRef<HTMLDivElement | null>(null);
-  const halftoneRef = useRef<HTMLCanvasElement | null>(null);
   const oceansWrapRef = useRef<HTMLElement | null>(null);
   const projOrbitRef = useRef<HTMLElement | null>(null);
   const learnWrapRef = useRef<HTMLElement | null>(null);
@@ -29,6 +39,8 @@ export function MstPublicSite() {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [page, setPage] = useState<PublicPageView>("home");
+  const [projectReturnPage, setProjectReturnPage] =
+    useState<PublicPageView>("showcase");
   const [loaderPct, setLoaderPct] = useState(0);
   const [loaderWiping, setLoaderWiping] = useState(false);
   const [loaderDone, setLoaderDone] = useState(false);
@@ -51,12 +63,17 @@ export function MstPublicSite() {
   const [projectId, setProjectId] = useState("databank");
   const [courseId, setCourseId] = useState("fundamentals");
   const [submitProjectOpen, setSubmitProjectOpen] = useState(false);
-  const [customProjects, setCustomProjects] = useState<SiteProject[]>([]);
+  const [directoryProjects, setDirectoryProjects] = useState<
+    DirectoryProject[]
+  >([]);
+  const [projectsLoading, setProjectsLoading] = useState(false);
+  const [projectsError, setProjectsError] = useState<string | null>(null);
+  const [projectsAuthRequired, setProjectsAuthRequired] = useState(false);
+  const [cmsEvents, setCmsEvents] = useState<CmsEvent[]>([]);
+  const [eventsLoading, setEventsLoading] = useState(false);
+  const [eventsError, setEventsError] = useState<string | null>(null);
 
   const [toastMsg, setToastMsg] = useState("");
-  const [newsletterEmail, setNewsletterEmail] = useState("");
-  const [regName, setRegName] = useState("");
-  const [regEmail, setRegEmail] = useState("");
   const [projNameInput, setProjNameInput] = useState("");
   const [projRepoInput, setProjRepoInput] = useState("");
   const [projDescInput, setProjDescInput] = useState("");
@@ -83,6 +100,7 @@ export function MstPublicSite() {
 
   useEffect(() => {
     router.prefetch("/oceans");
+    router.prefetch("/dashboard");
   }, [router]);
 
   const showToast = useCallback((msg: string) => {
@@ -90,6 +108,90 @@ export function MstPublicSite() {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => setToastMsg(""), 3200);
   }, []);
+
+  const loadProjectsDirectory = useCallback(async () => {
+    const token = getAuthToken();
+    if (!token) {
+      setDirectoryProjects([]);
+      setProjectsAuthRequired(true);
+      setProjectsError(null);
+      setProjectsLoading(false);
+      return;
+    }
+
+    setProjectsLoading(true);
+    setProjectsError(null);
+    setProjectsAuthRequired(false);
+
+    try {
+      const res = (await getProjectsDirectory()) as {
+        projects?: DirectoryProject[];
+      };
+      const items = Array.isArray(res?.projects) ? res.projects : [];
+      setDirectoryProjects(items);
+    } catch (err) {
+      const status =
+        typeof err === "object" && err !== null && "status" in err
+          ? (err as { status?: number }).status
+          : undefined;
+      if (status === 401) {
+        setProjectsAuthRequired(true);
+        setDirectoryProjects([]);
+      } else {
+        setProjectsError(
+          err instanceof Error && err.message
+            ? err.message
+            : "Failed to load projects from the database.",
+        );
+      }
+    } finally {
+      setProjectsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (page !== "home" && page !== "showcase" && page !== "project-detail") {
+      return;
+    }
+    const timer = setTimeout(() => {
+      void loadProjectsDirectory();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadProjectsDirectory, page]);
+
+  const loadCmsEvents = useCallback(async () => {
+    setEventsLoading(true);
+    setEventsError(null);
+    try {
+      const res = await fetch("/api/events", { cache: "no-store" });
+      const data = (await res.json()) as {
+        events?: CmsEvent[];
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data?.error || `Failed to load events (${res.status})`);
+      }
+      setCmsEvents(Array.isArray(data?.events) ? data.events : []);
+    } catch (err) {
+      setEventsError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Failed to load events from CMS API.",
+      );
+    } finally {
+      setEventsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (page !== "events" && page !== "event-detail") {
+      return;
+    }
+    const timer = setTimeout(() => {
+      void loadCmsEvents();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadCmsEvents, page]);
 
   // Preloader progression
   useEffect(() => {
@@ -108,48 +210,6 @@ export function MstPublicSite() {
     return () => clearInterval(timer);
   }, []);
 
-  const drawHalftone = useCallback(() => {
-    const cv = halftoneRef.current;
-    if (!cv) return;
-    const w = cv.clientWidth || 1100;
-    const h = cv.clientHeight || 150;
-    cv.width = w;
-    cv.height = h;
-    const ctx = cv.getContext("2d");
-    if (!ctx) return;
-    const off = document.createElement("canvas");
-    off.width = w;
-    off.height = h;
-    const octx = off.getContext("2d");
-    if (!octx) return;
-    octx.fillStyle = "#000";
-    octx.font = `700 ${Math.round(Math.min(w * 0.145, 130))}px Syne, Archivo, sans-serif`;
-    octx.textAlign = "center";
-    octx.textBaseline = "middle";
-    octx.fillText("MST BUILD", w / 2, h / 2 + 6);
-    const data = octx.getImageData(0, 0, w, h).data;
-    ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = "#111111";
-    const step = 6;
-    for (let y = 0; y < h; y += step) {
-      for (let x = 0; x < w; x += step) {
-        const a = data[(y * w + x) * 4 + 3] ?? 0;
-        if (a > 60) {
-          const r = (a / 255) * 2.3;
-          ctx.beginPath();
-          ctx.arc(x, y, r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    if (page !== "home") return;
-    const t = setTimeout(drawHalftone, 180);
-    return () => clearTimeout(t);
-  }, [page, drawHalftone]);
-
   useEscapeKey(
     useCallback(() => {
       setBentoModalId(null);
@@ -157,7 +217,7 @@ export function MstPublicSite() {
     }, []),
   );
 
-  const navigate = useCallback((nextPage: PublicPageView) => {
+  const applyPageTransition = useCallback((nextPage: PublicPageView) => {
     setPage(nextPage);
     setPublicScrollY(0);
     setScrollRatio(0);
@@ -169,9 +229,114 @@ export function MstPublicSite() {
     }
   }, []);
 
+  const navigate = useCallback(
+    (nextPage: PublicPageView, nextProjectId?: string) => {
+      const resolvedReturn =
+        nextPage === "project-detail"
+          ? page === "project-detail"
+            ? projectReturnPage
+            : page
+          : projectReturnPage;
+
+      if (nextPage === "project-detail" && page !== "project-detail") {
+        setProjectReturnPage(page);
+      }
+
+      if (typeof window !== "undefined") {
+        const targetProjId = nextProjectId ?? projectId;
+        const nextUrl =
+          nextPage === "home"
+            ? "/"
+            : nextPage === "project-detail" && targetProjId
+              ? `/?view=project-detail&project=${encodeURIComponent(targetProjId)}`
+              : `/?view=${encodeURIComponent(nextPage)}`;
+        window.history.pushState(
+          {
+            page: nextPage,
+            projectId: targetProjId,
+            returnPage: resolvedReturn,
+          },
+          "",
+          nextUrl,
+        );
+      }
+
+      applyPageTransition(nextPage);
+    },
+    [applyPageTransition, page, projectId, projectReturnPage],
+  );
+
+  useEffect(() => {
+    const validPages = new Set<PublicPageView>([
+      "home",
+      "events",
+      "event-detail",
+      "showcase",
+      "project-detail",
+      "leaderboard",
+      "grants",
+    ]);
+
+    const syncFromLocation = (state?: {
+      page?: PublicPageView;
+      projectId?: string;
+      returnPage?: PublicPageView;
+    }) => {
+      const params = new URLSearchParams(window.location.search);
+      const paramView = params.get("view") as PublicPageView | null;
+      const targetPage =
+        state?.page && validPages.has(state.page)
+          ? state.page
+          : paramView && validPages.has(paramView)
+            ? paramView
+            : "home";
+      const paramProj = params.get("project");
+      const targetProj = state?.projectId || paramProj;
+      if (targetProj) {
+        setProjectId(targetProj);
+      }
+      if (state?.returnPage && validPages.has(state.returnPage)) {
+        setProjectReturnPage(state.returnPage);
+      }
+      applyPageTransition(targetPage);
+    };
+
+    const timer = setTimeout(() => {
+      syncFromLocation();
+      window.history.replaceState(
+        {
+          page:
+            (new URLSearchParams(window.location.search).get(
+              "view",
+            ) as PublicPageView | null) || "home",
+          projectId:
+            new URLSearchParams(window.location.search).get("project") ||
+            undefined,
+        },
+        "",
+        window.location.href,
+      );
+    }, 0);
+
+    const onPopState = (event: PopStateEvent) => {
+      syncFromLocation(
+        (event.state as {
+          page?: PublicPageView;
+          projectId?: string;
+          returnPage?: PublicPageView;
+        } | null) ?? undefined,
+      );
+    };
+
+    window.addEventListener("popstate", onPopState);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("popstate", onPopState);
+    };
+  }, [applyPageTransition]);
+
   const openOceans = useCallback(
     (oceanIndex?: number) => {
-      setPage("home");
       if (typeof oceanIndex === "number") {
         router.push(`/oceans?ocean=${oceanIndex}`);
       } else {
@@ -267,17 +432,57 @@ export function MstPublicSite() {
   );
 
   const isHome = page === "home";
-  const allProjects = [...customProjects, ...MST_SITE.projects];
-  const filteredProjects = allProjects.filter((p) => {
+  const allProjects: SiteProject[] =
+    directoryProjects.length > 0
+      ? directoryProjects.map((dp) => ({
+          id: dp.id,
+          name: dp.projectName,
+          tagline:
+            dp.projectDescription ||
+            (dp.teamName
+              ? `Team ${dp.teamName} · ${dp.founderName}`
+              : `Founded by ${dp.founderName}`),
+          category: dp.category || "General",
+          badge: dp.certified
+            ? "Certified"
+            : dp.badges[dp.badges.length - 1] || "Builder",
+          status: dp.deployedOnMstTestnet ? "Testnet" : "In Progress",
+          winner: dp.certified,
+          oceanLevel: dp.currentLevel?.levelId ?? dp.levelsCompleted,
+          oceanLabel: dp.currentLevel
+            ? `0${dp.currentLevel.levelId} · ${dp.currentLevel.name}`
+            : `${dp.levelsCompleted}/${dp.totalLevels} Levels`,
+          grantApproved: "—",
+          grantReleased: "—",
+          txCount: "—",
+          wallets: "—",
+          gtmFollowers: "—",
+          lastUpdate: dp.currentLevel?.status || "Active",
+          stack: dp.category ? [dp.category] : ["MST Chain"],
+          problem: dp.projectDescription || "Building on MST Chain.",
+          solution: dp.liveApplicationUrl || dp.githubRepoUrl || "In progress.",
+          whyMst: dp.mstUsage || "Built on MST Blockchain.",
+          grants: [],
+          buildLog: [],
+        }))
+      : MST_SITE.projects;
+
+  const filteredDirectoryProjects = directoryProjects.filter((p) => {
     if (projectFilter === "All") return true;
-    if (projectFilter === "Winners") return p.winner;
-    return p.status === projectFilter;
+    if (projectFilter === "Testnet") return Boolean(p.deployedOnMstTestnet);
+    if (projectFilter === "Certified") return Boolean(p.certified);
+    if (projectFilter === "In Progress") return !p.certified;
+    return true;
   });
 
-  const activeEvent =
-    MST_SITE.events.find((ev) => ev.id === eventId) ?? MST_SITE.events[0];
-  const activeProject =
-    allProjects.find((p) => p.id === projectId) ?? allProjects[0];
+  const activeCmsEvent =
+    cmsEvents.find((ev) => ev.id === eventId || ev.slug === eventId) ??
+    cmsEvents[0] ??
+    null;
+  const activeDirectoryProject =
+    directoryProjects.find((p) => p.id === projectId) ??
+    directoryProjects[0] ??
+    null;
   const activeCourse =
     MST_SITE.academyCourses.find((c) => c.id === courseId) ??
     MST_SITE.academyCourses[0];
@@ -403,6 +608,7 @@ export function MstPublicSite() {
           isLightNav={isLightScroll || !isHome}
           onGoHome={() => navigate("home")}
           onOpenOceans={() => openOceans()}
+          onOpenDashboard={() => router.push("/dashboard")}
           onNavigate={navigate}
         />
 
@@ -413,7 +619,6 @@ export function MstPublicSite() {
             oceansWrapRef={oceansWrapRef}
             projOrbitRef={projOrbitRef}
             learnWrapRef={learnWrapRef}
-            halftoneRef={halftoneRef}
             arcIdx={arcIdx}
             onSelectArc={(idx) => {
               setArcIdx(idx);
@@ -445,7 +650,7 @@ export function MstPublicSite() {
             onOpenProjFullPage={(id) => {
               setProjModalId(null);
               setProjectId(id);
-              navigate("project-detail");
+              navigate("project-detail", id);
             }}
             caseStudyIdx={caseStudyIdx}
             onCasePrev={() => setCaseStudyIdx((i) => (i - 1 + 3) % 3)}
@@ -481,53 +686,39 @@ export function MstPublicSite() {
             }}
             openFaqIdx={openFaqIdx}
             onToggleFaq={(idx) => setOpenFaqIdx(idx)}
-            newsletterEmail={newsletterEmail}
-            onNewsletterInput={setNewsletterEmail}
-            onSubscribeNewsletter={() => {
-              if (!newsletterEmail.trim()) {
-                showToast("Enter an email address first.");
-                return;
-              }
-              setNewsletterEmail("");
-              showToast("Subscribed to MST Build alerts.");
-            }}
             onOpenOceans={openOceans}
             onNavigate={navigate}
           />
         ) : (
-          activeEvent &&
-          activeProject &&
           activeCourse && (
             <Subpages
               page={page}
               site={MST_SITE}
               eventFilter={eventFilter}
               onEventFilter={setEventFilter}
-              activeEvent={activeEvent}
+              cmsEvents={cmsEvents}
+              activeEvent={activeCmsEvent}
+              eventsLoading={eventsLoading}
+              eventsError={eventsError}
+              onRetryEvents={() => void loadCmsEvents()}
               onOpenEvent={(id) => {
                 setEventId(id);
                 navigate("event-detail");
               }}
-              regName={regName}
-              onRegName={setRegName}
-              regEmail={regEmail}
-              onRegEmail={setRegEmail}
-              onSubmitEventReg={() => {
-                if (!regName.trim() || !regEmail.trim()) {
-                  showToast("Enter your name and contact.");
-                  return;
-                }
-                setRegName("");
-                setRegEmail("");
-                showToast(`Registered for ${activeEvent.title}.`);
-              }}
               projectFilter={projectFilter}
               onProjectFilter={setProjectFilter}
-              filteredProjects={filteredProjects}
-              activeProject={activeProject}
+              filteredProjects={filteredDirectoryProjects}
+              activeProject={activeDirectoryProject}
+              projectsLoading={projectsLoading}
+              projectsError={projectsError}
+              projectsAuthRequired={projectsAuthRequired}
+              onRetryProjects={() => void loadProjectsDirectory()}
+              onGoToDashboard={() => router.push(ROUTES.dashboard)}
+              projectReturnPage={projectReturnPage}
+              onBackFromProject={() => navigate(projectReturnPage)}
               onOpenProject={(id) => {
                 setProjectId(id);
-                navigate("project-detail");
+                navigate("project-detail", id);
               }}
               submitProjectOpen={submitProjectOpen}
               onToggleSubmitProject={() => setSubmitProjectOpen((v) => !v)}
@@ -537,46 +728,36 @@ export function MstPublicSite() {
               onProjRepoInput={setProjRepoInput}
               projDescInput={projDescInput}
               onProjDescInput={setProjDescInput}
-              onSubmitNewProject={() => {
+              onSubmitNewProject={async () => {
+                if (!getAuthToken()) {
+                  showToast(
+                    "Sign in on the Builder Dashboard to register your project.",
+                  );
+                  router.push(ROUTES.dashboard);
+                  return;
+                }
                 if (!projNameInput.trim()) {
                   showToast("Enter a project name.");
                   return;
                 }
-                const np: SiteProject = {
-                  id: `custom-${Date.now()}`,
-                  name: projNameInput.trim(),
-                  tagline:
-                    projDescInput.trim() || "Building on MST Chain",
-                  category: "Ecosystem · Testnet",
-                  badge: "Submitted",
-                  status: "Testnet",
-                  winner: false,
-                  oceanLevel: 1,
-                  oceanLabel: "01 · Genesis",
-                  grantApproved: "$5,000",
-                  grantReleased: "$0",
-                  txCount: "12",
-                  wallets: "1",
-                  gtmFollowers: "140",
-                  lastUpdate: "Just now",
-                  stack: ["MST Chain", "Solidity"],
-                  problem:
-                    projDescInput.trim() || "Submitted via Showcase.",
-                  solution:
-                    projRepoInput.trim() ||
-                    "In active development on MST Testnet.",
-                  whyMst: "Fast 3.0s finality & 0.001 MSTC fees.",
-                  grants: [],
-                  buildLog: [
-                    { week: "Week 01", text: "Submitted to MST Showcase." },
-                  ],
-                };
-                setCustomProjects((prev) => [np, ...prev]);
-                setSubmitProjectOpen(false);
-                setProjNameInput("");
-                setProjRepoInput("");
-                setProjDescInput("");
-                showToast(`${np.name} added to Showcase.`);
+                try {
+                  await saveProjectSetup({
+                    projectName: projNameInput.trim(),
+                    projectDescription: projDescInput.trim(),
+                  });
+                  await loadProjectsDirectory();
+                  setSubmitProjectOpen(false);
+                  setProjNameInput("");
+                  setProjRepoInput("");
+                  setProjDescInput("");
+                  showToast("Project saved to MST database.");
+                } catch (err) {
+                  showToast(
+                    err instanceof Error && err.message
+                      ? err.message
+                      : "Failed to save project.",
+                  );
+                }
               }}
               grantStartup={grantStartup}
               onGrantStartup={setGrantStartup}
@@ -621,12 +802,6 @@ export function MstPublicSite() {
             </button>
             <button type="button" onClick={() => navigate("grants")}>
               Grants
-            </button>
-            <button type="button" onClick={() => navigate("academy")}>
-              Academy+
-            </button>
-            <button type="button" onClick={() => navigate("about")}>
-              About
             </button>
           </div>
         </footer>

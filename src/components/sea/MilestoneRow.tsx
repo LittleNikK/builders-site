@@ -1,14 +1,8 @@
 "use client";
 
-import { ArrowRightIcon, CheckIcon } from "@/components/ui/Icons";
-import {
-  DEMO_WALLET_ADDRESS,
-  SHOW_SIMULATION_CONTROLS,
-} from "@/features/journey/demoIdentity";
+import { CheckIcon } from "@/components/ui/Icons";
 import type { SeaTaskVM } from "@/features/journey/types";
 import { cn } from "@/lib/cn";
-import { ProofForm } from "./ProofForm";
-import { ScanBar } from "./ScanBar";
 
 export interface MilestoneRowProps {
   task: SeaTaskVM;
@@ -22,10 +16,6 @@ export interface MilestoneRowProps {
 export function MilestoneRow({
   task,
   onToggle,
-  onVerify,
-  onInput,
-  onSubmit,
-  onApprove,
 }: MilestoneRowProps) {
   const bodyId = `milestone-body-${task.id}`;
 
@@ -94,63 +84,6 @@ export function MilestoneRow({
             {task.brief}
           </p>
 
-          {task.chainTodo && (
-            <div className="flex-col" style={{ gap: "8px", marginTop: "2px" }}>
-              <span
-                className="label-sm"
-                style={{ fontSize: "10.5px", color: "rgba(255,255,255,.48)" }}
-              >
-                MST testnet · {DEMO_WALLET_ADDRESS}
-              </span>
-              <button
-                type="button"
-                onClick={onVerify}
-                className="sea-glass-btn"
-                style={{ height: "36px", fontSize: "13px" }}
-              >
-                <span>Verify on-chain</span>
-                <ArrowRightIcon size={14} strokeWidth={2.2} />
-              </button>
-            </div>
-          )}
-
-          {task.checking && (
-            <div className="sea-status-box">
-              <span
-                className="body-sm"
-                style={{ fontSize: "13px", fontWeight: 500 }}
-              >
-                Scanning MST testnet…
-              </span>
-              <span
-                className="label-sm"
-                style={{ fontSize: "10.5px", color: "rgba(255,255,255,.58)" }}
-              >
-                Reading blocks for {DEMO_WALLET_ADDRESS}
-              </span>
-              <div
-                className="scan-track"
-                style={{ background: "rgba(255,255,255,.15)" }}
-              >
-                <ScanBar />
-              </div>
-            </div>
-          )}
-
-          {task.needsProof && (
-            <ProofForm
-              taskId={task.id}
-              proofLabel={task.proofLabel}
-              value={task.val}
-              error={task.err}
-              hasError={task.hasErr}
-              submitLabel={task.submitLabel}
-              proofHint={task.proofHint}
-              onChange={onInput}
-              onSubmit={onSubmit}
-            />
-          )}
-
           {task.pending && (
             <div className="sea-status-box sea-status-box-pending">
               <span
@@ -175,21 +108,6 @@ export function MilestoneRow({
               >
                 {task.proof}
               </span>
-              {SHOW_SIMULATION_CONTROLS && (
-                <button
-                  type="button"
-                  onClick={onApprove}
-                  className="label-sm"
-                  style={{
-                    alignSelf: "flex-start",
-                    fontSize: "11px",
-                    textDecoration: "underline",
-                    color: "#FFFFFF",
-                  }}
-                >
-                  Simulate guide approval
-                </button>
-              )}
             </div>
           )}
 

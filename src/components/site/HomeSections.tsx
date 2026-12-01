@@ -48,7 +48,6 @@ export interface HomeSectionsProps {
   oceansWrapRef: React.RefObject<HTMLElement | null>;
   projOrbitRef: React.RefObject<HTMLElement | null>;
   learnWrapRef: React.RefObject<HTMLElement | null>;
-  halftoneRef: React.RefObject<HTMLCanvasElement | null>;
   arcIdx: number;
   onSelectArc: (idx: number) => void;
   bentoModal: SiteEvent | null;
@@ -73,9 +72,6 @@ export interface HomeSectionsProps {
   onLearnNext: () => void;
   openFaqIdx: number;
   onToggleFaq: (idx: number) => void;
-  newsletterEmail: string;
-  onNewsletterInput: (val: string) => void;
-  onSubscribeNewsletter: () => void;
   onOpenOceans: (oceanIndex?: number) => void;
   onNavigate: (page: PublicPageView) => void;
 }
@@ -162,7 +158,6 @@ export function HomeSections({
   oceansWrapRef,
   projOrbitRef,
   learnWrapRef,
-  halftoneRef,
   arcIdx,
   onSelectArc,
   bentoModal,
@@ -187,9 +182,6 @@ export function HomeSections({
   onLearnNext,
   openFaqIdx,
   onToggleFaq,
-  newsletterEmail,
-  onNewsletterInput,
-  onSubscribeNewsletter,
   onOpenOceans,
   onNavigate,
 }: HomeSectionsProps) {
@@ -210,28 +202,28 @@ export function HomeSections({
   const caseProgressPct = `${Math.round(((csIdx + 1) / RAW_CASES.length) * 100)}%`;
 
   const learnCards: LearnCardItem[] = [
-    ...site.academyCourses.slice(0, 3).map((c, idx) => ({
-      num: `0${idx + 1}`,
-      kind: "Academy+",
-      artClass: LEARN_ARTS[idx] ?? "is-lav",
-      chip1: "Academy+",
-      chip2: `Track 0${idx + 1}`,
-      shortArtTitle: c.title,
-      title: c.title,
-      badge: c.level,
-      summary: c.summary,
-      action: () => onNavigate("academy"),
-    })),
     ...site.grantTracks.slice(0, 3).map((gt, idx) => ({
-      num: `0${idx + 4}`,
+      num: `0${idx + 1}`,
       kind: "Grant Track",
-      artClass: LEARN_ARTS[idx + 3] ?? "is-mint",
+      artClass: LEARN_ARTS[idx] ?? "is-mint",
       chip1: "Grant Pool",
       chip2: gt.levels,
       shortArtTitle: gt.name,
       title: gt.name,
       badge: gt.range,
       summary: gt.summary,
+      action: () => onNavigate("grants"),
+    })),
+    ...site.rewardLayers.slice(0, 3).map((rl, idx) => ({
+      num: `0${idx + 4}`,
+      kind: "Reward Layer",
+      artClass: LEARN_ARTS[idx + 3] ?? "is-lav",
+      chip1: "Incentives",
+      chip2: rl.layer,
+      shortArtTitle: rl.name,
+      title: rl.name,
+      badge: rl.layer,
+      summary: rl.desc,
       action: () => onNavigate("grants"),
     })),
   ];
@@ -986,13 +978,6 @@ export function HomeSections({
               >
                 Explore All Projects
               </button>
-              <button
-                type="button"
-                onClick={() => onNavigate("leaderboard")}
-                className="uc-proj-sub-link"
-              >
-                Builder Leaderboard
-              </button>
             </div>
           </div>
         </div>
@@ -1380,10 +1365,10 @@ export function HomeSections({
 
           <div className="uc-labs-header">
             <span className="section-kicker" style={{ color: "#0016cb" }}>
-              ChainBuilders Grants &amp; Academy+
+              ChainBuilders Grants
             </span>
             <h2 className="uc-labs-title">
-              Learn, ship, and unlock milestone funding
+              Ship milestones and unlock non-dilutive funding
             </h2>
             <div className="uc-labs-cta-row">
               <button
@@ -1392,13 +1377,6 @@ export function HomeSections({
                 className="uc-labs-cta-primary"
               >
                 Explore Grants →
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate("academy")}
-                className="uc-labs-cta-secondary"
-              >
-                Open Academy+ →
               </button>
             </div>
           </div>
@@ -1475,13 +1453,13 @@ export function HomeSections({
               </button>
               <button
                 type="button"
-                onClick={() => onSelectLearn(1)}
+                onClick={() => onSelectLearn(0)}
                 className={cn(
                   "uc-labs-filter-pill",
                   learnIdx < 3 && learnIdx !== 2 && "is-active",
                 )}
               >
-                Academy+
+                Grants
               </button>
               <button
                 type="button"
@@ -1491,14 +1469,7 @@ export function HomeSections({
                   learnIdx >= 3 && "is-active",
                 )}
               >
-                Grants
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate("academy")}
-                className="uc-labs-filter-pill"
-              >
-                Explore
+                Rewards
               </button>
               <button
                 type="button"
@@ -1606,108 +1577,6 @@ export function HomeSections({
         >
           Start Building on MST →
         </button>
-      </section>
-
-      {/* 8. White Footer + Halftone */}
-      <section className="uc-footer-white">
-        <div
-          style={{
-            maxWidth: "1240px",
-            margin: "0 auto",
-            display: "grid",
-            gridTemplateColumns: "1.2fr 1fr 1fr",
-            gap: "36px",
-            alignItems: "start",
-          }}
-        >
-          <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-            <span
-              style={{
-                fontFamily: "var(--font-display)",
-                fontSize: "20px",
-                fontWeight: 700,
-                color: "#111111",
-              }}
-            >
-              MST BLOCKCHAIN · STARTUP BUILDER
-            </span>
-            <p
-              style={{
-                fontSize: "13.5px",
-                color: "#52525B",
-                maxWidth: "340px",
-              }}
-            >
-              A seven-level journey to turn your idea into a real startup.
-              Build. Ship. Grow. Earn.
-            </p>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-              {site.partners.map((pt) => (
-                <span key={pt} className="uc-pill-light">
-                  {pt}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-            <span
-              style={{
-                fontFamily: "var(--font-mono)",
-                fontSize: "11px",
-                color: "#6E6E6E",
-                textTransform: "uppercase",
-              }}
-            >
-              Stay in the loop
-            </span>
-            <div style={{ display: "flex", gap: "8px" }}>
-              <input
-                value={newsletterEmail}
-                onChange={(e) => onNewsletterInput(e.target.value)}
-                placeholder="founder@startup.xyz"
-                style={{
-                  flex: 1,
-                  height: "38px",
-                  padding: "0 14px",
-                  borderRadius: "9999px",
-                  border: "1px solid #D1D5DB",
-                  fontSize: "13px",
-                  color: "#111111",
-                  outline: "none",
-                }}
-              />
-              <button
-                type="button"
-                onClick={onSubscribeNewsletter}
-                className="btn-uc-dark"
-                style={{ height: "38px", padding: "0 18px" }}
-              >
-                Subscribe
-              </button>
-            </div>
-            <span style={{ fontSize: "12px", color: "#6E6E6E" }}>
-              Discord · Telegram · X · WhatsApp
-            </span>
-          </div>
-
-          <Image
-            src="/assets/editorial/footer-arch.jpg"
-            alt="Architectural perspective"
-            width={480}
-            height={240}
-            unoptimized
-            className="uc-editorial-img"
-            style={{ height: "120px" }}
-          />
-        </div>
-
-        <div className="uc-halftone-wrap">
-          <canvas
-            ref={halftoneRef}
-            style={{ width: "100%", height: "100%", display: "block" }}
-          />
-        </div>
       </section>
     </>
   );

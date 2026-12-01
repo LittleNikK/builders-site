@@ -115,7 +115,24 @@ function SevenOceansShell() {
         uiOpacity={uiOpacity}
         uiPE={uiPE}
         onGoHome={() => router.push("/")}
-        onBackToWorld={() => void toWorld(ui.ocean)}
+        onGoBack={() => {
+          if (typeof window !== "undefined" && window.history.length > 1) {
+            router.back();
+          } else {
+            router.push("/");
+          }
+        }}
+        onBackToWorld={() => {
+          if (
+            typeof window !== "undefined" &&
+            (window.history.state as { journeyView?: string } | null)
+              ?.journeyView === "sea"
+          ) {
+            window.history.back();
+          } else {
+            void toWorld(ui.ocean);
+          }
+        }}
         onToggleLog={toggleLog}
       />
 
@@ -170,13 +187,7 @@ function SevenOceansShell() {
           onSubmitTask={submitTask}
           onApproveTask={(id) => approveTask(id)}
           onFootAction={() => {
-            if (foot.target.kind === "cross") {
-              void crossTo(foot.target.oceanIndex);
-            } else if (foot.target.kind === "world") {
-              void toWorld(foot.target.oceanIndex);
-            } else {
-              openLog();
-            }
+            router.push("/dashboard?section=program-levels#home");
           }}
         />
       )}

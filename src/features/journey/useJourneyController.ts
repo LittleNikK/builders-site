@@ -145,19 +145,44 @@ export function useJourneyController(
       });
     } else {
       const stored = loadStoredState();
+      const params =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search)
+          : null;
+      const oceanParamRaw = params?.get("ocean");
+      const oceanParam =
+        oceanParamRaw !== null &&
+        oceanParamRaw !== "" &&
+        !Number.isNaN(Number(oceanParamRaw))
+          ? Math.max(0, Math.min(OCEANS.length - 1, Number(oceanParamRaw)))
+          : null;
+      const viewParam = params?.get("view");
+
       if (stored) {
         dispatchProg({ type: "HYDRATE_PROGRESS", prog: stored.prog });
+        const initialView: View = viewParam === "sea" ? "sea" : "world";
+        const initialOcean = oceanParam ?? stored.ocean;
+        const initialSel = oceanParam ?? stored.sel;
         dispatchUi({
-          view: stored.view === "hero" ? "world" : stored.view,
-          ocean: stored.ocean,
-          sel: stored.sel,
+          view: initialView,
+          ocean: initialOcean,
+          sel: initialSel,
           openTask:
-            stored.view === "sea"
-              ? firstOpen(stored.ocean, stored.prog)
+            initialView === "sea"
+              ? firstOpen(initialOcean, stored.prog)
               : null,
         });
       } else {
         dispatchProg({ type: "RESET_PROGRESS", now: Date.now() });
+        if (oceanParam !== null || viewParam === "sea") {
+          const initialView: View = viewParam === "sea" ? "sea" : "world";
+          const initialOcean = oceanParam ?? 0;
+          dispatchUi({
+            view: initialView,
+            ocean: initialOcean,
+            sel: initialOcean,
+          });
+        }
       }
     }
     hydratedRef.current = true;
@@ -306,12 +331,20 @@ export function useJourneyController(
   );
 
   const dive = useCallback(
-    async (i: number) => {
+    async (i: number, fromPopState = false) => {
       if (busyRef.current) return;
       const eng = engineRef.current;
       const curProg = stateRef.current.prog;
       const targetOcean = OCEANS[i];
       if (!targetOcean) return;
+
+      if (!fromPopState && typeof window !== "undefined") {
+        window.history.pushState(
+          { journeyView: "sea", ocean: i },
+          "",
+          `/oceans?ocean=${i}&view=sea`,
+        );
+      }
 
       if (!eng) {
         dispatchUi({
@@ -323,44 +356,59 @@ export function useJourneyController(
       }
 
       busyRef.current = true;
-      const sp = devConfigRef.current.speed;
-      const d = 2100 / sp;
-      dispatchUi({
-        tr: { k: "dive", to: i, ph: "out" },
-        veilColor: targetOcean.deep,
-        veilMs: Math.round(700 / sp),
-        logOpen: false,
-      });
-      scheduleTimer(() => dispatchUi({ veil: 1 }), d * 0.66);
-      await eng.dive(i, d);
+      try {
+        const sp = devConfigRef.current.speed;
+        const d = 2100 / sp;
+        dispatchUi({
+          tr: { k: "dive", to: i, ph: "out" },
+          veilColor: targetOcean.deep,
+          veilMs: Math.round(700 / sp),
+          logOpen: false,
+        });
+        scheduleTimer(() => dispatchUi({ veil: 1 }), d * 0.66);
+        await eng.dive(i, d);
 
-      dispatchUi({
-        view: "sea",
-        ocean: i,
-        openTask: firstOpen(i, stateRef.current.prog),
-        sheet: false,
-      });
-      const p = eng.enterSea(i, 2100 / sp);
-      await wait(60);
-      dispatchUi({
-        veilMs: Math.round(1000 / sp),
-        veil: 0,
-        tr: { k: "dive", to: i, ph: "arrive" },
-      });
-      await p;
-      await wait(700 / sp);
-      dispatchUi({ tr: null });
-      busyRef.current = false;
+        dispatchUi({
+          view: "sea",
+          ocean: i,
+          openTask: firstOpen(i, stateRef.current.prog),
+          sheet: false,
+        });
+        const p = eng.enterSea(i, 2100 / sp);
+        await wait(60);
+        dispatchUi({
+          veilMs: Math.round(1000 / sp),
+          veil: 0,
+          tr: { k: "dive", to: i, ph: "arrive" },
+        });
+        await p;
+        await wait(700 / sp);
+      } finally {
+        dispatchUi({ tr: null, veil: 0 });
+        busyRef.current = false;
+      }
     },
     [engineRef, scheduleTimer, wait],
   );
 
   const toWorld = useCallback(
-    async (selOverride?: number) => {
+    async (selOverride?: number, fromPopState = false) => {
       if (busyRef.current) return;
       const { ui: curUi } = stateRef.current;
       const nextSel = selOverride ?? curUi.ocean;
       const eng = engineRef.current;
+
+      if (
+        !fromPopState &&
+        typeof window !== "undefined" &&
+        window.location.search.includes("view=sea")
+      ) {
+        window.history.replaceState(
+          { journeyView: "world", ocean: nextSel },
+          "",
+          "/oceans",
+        );
+      }
 
       if (!eng) {
         dispatchUi({ view: "world", sel: nextSel });
@@ -368,25 +416,56 @@ export function useJourneyController(
       }
 
       busyRef.current = true;
-      const sp = devConfigRef.current.speed;
-      dispatchUi({
-        tr: { k: "surface", to: curUi.ocean },
-        veilColor: "#03060a",
-        veilMs: Math.round(900 / sp),
-        logOpen: false,
-        unlock: null,
-      });
-      scheduleTimer(() => dispatchUi({ veil: 1 }), 250 / sp);
-      await eng.rise(1250 / sp);
-      dispatchUi({ view: "world", sel: nextSel });
-      const p = eng.showWorld(nextSel, 1800 / sp);
-      dispatchUi({ veilMs: Math.round(900 / sp), veil: 0 });
-      await p;
-      dispatchUi({ tr: null });
-      busyRef.current = false;
+      try {
+        const sp = devConfigRef.current.speed;
+        dispatchUi({
+          tr: { k: "surface", to: curUi.ocean },
+          veilColor: "#03060a",
+          veilMs: Math.round(900 / sp),
+          logOpen: false,
+          unlock: null,
+        });
+        scheduleTimer(() => dispatchUi({ veil: 1 }), 250 / sp);
+        await eng.rise(1250 / sp);
+        dispatchUi({ view: "world", sel: nextSel });
+        const p = eng.showWorld(nextSel, 1800 / sp);
+        dispatchUi({ veilMs: Math.round(900 / sp), veil: 0 });
+        await p;
+      } finally {
+        dispatchUi({ tr: null, veil: 0 });
+        busyRef.current = false;
+      }
     },
     [engineRef, scheduleTimer],
   );
+
+  useEffect(() => {
+    const onPopState = (event: PopStateEvent) => {
+      const state = event.state as {
+        journeyView?: string;
+        ocean?: number;
+      } | null;
+      const params = new URLSearchParams(window.location.search);
+      const isSea =
+        state?.journeyView === "sea" || params.get("view") === "sea";
+      const curUi = stateRef.current.ui;
+
+      if (!isSea && curUi.view === "sea") {
+        busyRef.current = false;
+        void toWorld(curUi.ocean, true);
+      } else if (isSea && curUi.view !== "sea") {
+        const rawOcean = state?.ocean ?? Number(params.get("ocean") ?? curUi.sel);
+        const targetOcean = Number.isNaN(rawOcean)
+          ? curUi.sel
+          : Math.max(0, Math.min(OCEANS.length - 1, rawOcean));
+        busyRef.current = false;
+        void dive(targetOcean, true);
+      }
+    };
+
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [dive, toWorld]);
 
   const crossTo = useCallback(
     async (j: number) => {
@@ -408,35 +487,38 @@ export function useJourneyController(
       }
 
       busyRef.current = true;
-      const sp = devConfigRef.current.speed;
-      const d = 4600 / sp;
-      const from = curUi.ocean;
-      dispatchUi({
-        tr: { k: "cross", from, to: j, ph: "leave" },
-        unlock: null,
-        logOpen: false,
-        sheet: false,
-      });
-      scheduleTimer(() => {
-        dispatchUi((prev) =>
-          prev.tr && prev.tr.k === "cross" && prev.tr.ph === "leave"
-            ? { tr: { ...prev.tr, ph: "cross" } }
-            : null,
-        );
-      }, d * 0.24);
-
-      await eng.cross(j, d, () => {
+      try {
+        const sp = devConfigRef.current.speed;
+        const d = 4600 / sp;
+        const from = curUi.ocean;
         dispatchUi({
-          ocean: j,
-          openTask: firstOpen(j, stateRef.current.prog),
-          flash: 1,
-          tr: { k: "cross", from, to: j, ph: "arrive" },
+          tr: { k: "cross", from, to: j, ph: "leave" },
+          unlock: null,
+          logOpen: false,
+          sheet: false,
         });
-        scheduleTimer(() => dispatchUi({ flash: 0 }), 140);
-      });
-      await wait(500 / sp);
-      dispatchUi({ tr: null });
-      busyRef.current = false;
+        scheduleTimer(() => {
+          dispatchUi((prev) =>
+            prev.tr && prev.tr.k === "cross" && prev.tr.ph === "leave"
+              ? { tr: { ...prev.tr, ph: "cross" } }
+              : null,
+          );
+        }, d * 0.24);
+
+        await eng.cross(j, d, () => {
+          dispatchUi({
+            ocean: j,
+            openTask: firstOpen(j, stateRef.current.prog),
+            flash: 1,
+            tr: { k: "cross", from, to: j, ph: "arrive" },
+          });
+          scheduleTimer(() => dispatchUi({ flash: 0 }), 140);
+        });
+        await wait(500 / sp);
+      } finally {
+        dispatchUi({ tr: null });
+        busyRef.current = false;
+      }
     },
     [engineRef, scheduleTimer, wait],
   );

@@ -29,6 +29,37 @@ export interface EventScheduleItem {
   item: string;
 }
 
+export interface CmsEventMedia {
+  type: string;
+  url: string;
+}
+
+export interface CmsEventTopic {
+  heading: string;
+  description: string;
+}
+
+export interface CmsEvent {
+  id: string;
+  category: string;
+  heading: string;
+  subHeading: string;
+  slug: string;
+  eventDate: string;
+  phase: string;
+  cardImage: string;
+  media: CmsEventMedia[];
+  description: string;
+  keyTopics: CmsEventTopic[];
+  venue: string;
+  bookingLink: string;
+  tag: string;
+  ctaLabel: string;
+  ctaLink: string;
+  featured: boolean;
+  status: string;
+}
+
 export interface SiteEvent {
   id: string;
   type: string;
@@ -80,6 +111,33 @@ export interface SiteProject {
   whyMst: string;
   grants: ProjectGrantItem[];
   buildLog: ProjectBuildLogItem[];
+}
+
+export interface DirectoryCurrentLevel {
+  levelId: number;
+  name: string;
+  status: string;
+}
+
+export interface DirectoryProject {
+  id: string;
+  projectName: string;
+  teamName: string | null;
+  founderName: string;
+  badges: string[];
+  certified: boolean;
+  levelsCompleted: number;
+  totalLevels: number;
+  currentLevel: DirectoryCurrentLevel | null;
+  teamLeaderName: string | null;
+  projectDescription: string | null;
+  category: string | null;
+  mstUsage: string | null;
+  deployedOnMstTestnet: boolean | null;
+  mstTestnetContractAddress: string | null;
+  liveApplicationUrl: string | null;
+  githubRepoUrl: string | null;
+  demoVideoUrl: string | null;
 }
 
 export interface GrantTrack {
@@ -157,6 +215,5 @@ export type PublicPageView =
   | "leaderboard"
   | "grants"
   | "academy"
-  | "course-detail"
-  | "about";
+  | "course-detail";
 

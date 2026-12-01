@@ -1,5 +1,6 @@
 "use client";
 
+import { LogoIcon } from "@/components/ui/Icons";
 import type { PublicPageView } from "@/features/site/types";
 import { cn } from "@/lib/cn";
 
@@ -8,6 +9,7 @@ export interface SiteNavbarProps {
   isLightNav: boolean;
   onGoHome: () => void;
   onOpenOceans: () => void;
+  onOpenDashboard?: () => void;
   onNavigate: (page: PublicPageView) => void;
 }
 
@@ -16,14 +18,12 @@ export function SiteNavbar({
   isLightNav,
   onGoHome,
   onOpenOceans,
+  onOpenDashboard,
   onNavigate,
 }: SiteNavbarProps) {
   const isEvents = activePage === "events" || activePage === "event-detail";
   const isShowcase =
     activePage === "showcase" || activePage === "project-detail";
-  const isLeaderboard = activePage === "leaderboard";
-  const isAcademy = activePage === "academy" || activePage === "course-detail";
-  const isAbout = activePage === "about";
 
   return (
     <header className={cn("site-nav", isLightNav && "is-light-nav")}>
@@ -36,31 +36,7 @@ export function SiteNavbar({
           if (e.key === "Enter" || e.key === " ") onGoHome();
         }}
       >
-        <svg
-          width="32"
-          height="28"
-          viewBox="0 0 40 36"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          aria-hidden="true"
-        >
-          <path
-            d="M20 3L37 31L20 34L3 31L20 3Z"
-            stroke="#FFFFFF"
-            strokeWidth="2.6"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M20 10L30 27L20 29L10 27L20 10Z"
-            stroke="#FFFFFF"
-            strokeWidth="2.2"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M20 17L24.5 24.5L20 25.5L15.5 24.5L20 17Z"
-            fill="#FFFFFF"
-          />
-        </svg>
+        <LogoIcon width={38} height={32} />
         <div className="hero-brand-text">
           <span className="hero-brand-title">MST BLOCKCHAIN</span>
           <span className="hero-brand-sub">STARTUP BUILDER</span>
@@ -75,6 +51,15 @@ export function SiteNavbar({
         >
           Journey
         </button>
+        {onOpenDashboard && (
+          <button
+            type="button"
+            onClick={onOpenDashboard}
+            className="site-nav-link"
+          >
+            Dashboard
+          </button>
+        )}
         <button
           type="button"
           onClick={() => onNavigate("events")}
@@ -88,27 +73,6 @@ export function SiteNavbar({
           className={cn("site-nav-link", isShowcase && "is-active")}
         >
           Projects
-        </button>
-        <button
-          type="button"
-          onClick={() => onNavigate("leaderboard")}
-          className={cn("site-nav-link", isLeaderboard && "is-active")}
-        >
-          Leaderboard
-        </button>
-        <button
-          type="button"
-          onClick={() => onNavigate("academy")}
-          className={cn("site-nav-link", isAcademy && "is-active")}
-        >
-          Academy+
-        </button>
-        <button
-          type="button"
-          onClick={() => onNavigate("about")}
-          className={cn("site-nav-link", isAbout && "is-active")}
-        >
-          About
         </button>
       </nav>
 

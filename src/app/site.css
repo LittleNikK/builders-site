@@ -1337,11 +1337,11 @@
 .site-nav.is-light-nav .hero-brand-sub {
   color: #6E6E6E;
 }
-.site-nav.is-light-nav .hero-brand svg path {
-  stroke: #111111;
+.site-nav .hero-brand svg {
+  color: #FFFFFF;
 }
-.site-nav.is-light-nav .hero-brand svg path:last-child {
-  fill: #111111;
+.site-nav.is-light-nav .hero-brand svg {
+  color: #111111;
 }
 .site-nav.is-light-nav .btn-site-ghost {
   color: #111111;

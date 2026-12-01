@@ -3,27 +3,33 @@ import type { SVGProps } from "react";
 export function LogoIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg
-      width="36"
-      height="32"
-      viewBox="0 0 40 36"
+      width="40"
+      height="34"
+      viewBox="0 0 100 98"
+      preserveAspectRatio="none"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
       {...props}
     >
       <path
-        d="M20 3L37 31L20 34L3 31L20 3Z"
-        stroke="#FFFFFF"
-        strokeWidth="2.6"
-        strokeLinejoin="round"
+        d="M50 3L6 86L50 95V86L17 79L50 17V3Z"
+        fill="currentColor"
       />
       <path
-        d="M20 10L30 27L20 29L10 27L20 10Z"
-        stroke="#FFFFFF"
-        strokeWidth="2.2"
-        strokeLinejoin="round"
+        d="M50 3V17L83 79L50 86V95L94 86L50 3Z"
+        fill="currentColor"
+        fillOpacity="0.82"
       />
-      <path d="M20 17L24.5 24.5L20 25.5L15.5 24.5L20 17Z" fill="#FFFFFF" />
+      <path
+        d="M50 30L24 72L49 71L35 66L50 44V30Z"
+        fill="currentColor"
+      />
+      <path
+        d="M50 30V44L65 65L53 78L76 72L50 30Z"
+        fill="currentColor"
+        fillOpacity="0.82"
+      />
     </svg>
   );
 }

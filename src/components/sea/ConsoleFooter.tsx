@@ -15,7 +15,7 @@ export function ConsoleFooter({ foot, onAction }: ConsoleFooterProps) {
         type="button"
         onClick={onAction}
         className="sea-foot-nav"
-        title={foot.navTitle}
+        title="Submit in Builder Portal (Program Levels 01–07)"
       >
         <div className="flex min-w-0 items-center gap-[12px]">
           <span
@@ -30,7 +30,7 @@ export function ConsoleFooter({ foot, onAction }: ConsoleFooterProps) {
           </span>
           <div className="flex-col" style={{ gap: "1px", minWidth: 0, textAlign: "left" }}>
             <span style={{ fontSize: "11px", color: "rgba(255,255,255,.55)" }}>
-              {foot.kicker}
+              Submit deliverables
             </span>
             <span
               style={{
@@ -42,7 +42,7 @@ export function ConsoleFooter({ foot, onAction }: ConsoleFooterProps) {
                 textOverflow: "ellipsis",
               }}
             >
-              {foot.title}
+              Submit
             </span>
           </div>
         </div>
