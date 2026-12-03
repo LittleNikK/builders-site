@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useRef } from "react";
 import type {
   MstSiteData,
   PublicPageView,
@@ -186,6 +187,7 @@ export function HomeSections({
   onNavigate,
 }: HomeSectionsProps) {
   const activeArc = site.funnelStages[arcIdx] ?? site.funnelStages[0];
+  const swipeStartX = useRef<number | null>(null);
   const bentoEv0 = site.events[0];
   const bentoEv1 = site.events[1] ?? bentoEv0;
   const bentoEv2 = site.events[2] ?? bentoEv0;
@@ -429,13 +431,27 @@ export function HomeSections({
               </div>
             )}
 
-            <div className="uc-arc-carousel">
+            <div
+              className="uc-arc-carousel"
+              onTouchStart={(e) => {
+                swipeStartX.current = e.touches[0]?.clientX ?? null;
+              }}
+              onTouchEnd={(e) => {
+                const start = swipeStartX.current;
+                swipeStartX.current = null;
+                const end = e.changedTouches[0]?.clientX;
+                if (start == null || end == null || Math.abs(end - start) < 40) return;
+                const last = site.funnelStages.length - 1;
+                onSelectArc(Math.min(last, Math.max(0, arcIdx + (end < start ? 1 : -1))));
+              }}
+            >
               {site.funnelStages.map((an) => {
                 const isCurrent = arcIdx === an.idx;
                 return (
                   <div
                     key={an.n}
                     className={cn("uc-arc-slide", isCurrent && "is-current")}
+                    aria-hidden={!isCurrent}
                     style={cssVars({ "--idx": String(an.idx) })}
                   >
                     <div className="uc-arc-phase-tag">
@@ -462,12 +478,18 @@ export function HomeSections({
             </div>
           </div>
 
-          <div className="uc-arc-dots uc-arc-dots-fixed">
+          <div
+            className="uc-arc-dots uc-arc-dots-fixed"
+            role="group"
+            aria-label="Choose a level"
+          >
             {site.funnelStages.map((an) => (
               <button
                 key={an.n}
                 type="button"
                 onClick={() => onSelectArc(an.idx)}
+                aria-label={`Level ${an.n}: ${an.ocean}`}
+                aria-pressed={arcIdx === an.idx}
                 className={cn(
                   "uc-arc-dot-btn",
                   arcIdx === an.idx && "is-active",
@@ -868,7 +890,7 @@ export function HomeSections({
                   onClick={() => onOpenEventFullPage(bentoModal.id)}
                   className="btn-uc-dark"
                 >
-                  Open Full Event Page →
+                  See College Events →
                 </button>
               </div>
             </div>

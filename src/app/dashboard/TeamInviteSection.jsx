@@ -184,11 +184,11 @@ export function JoinTeamCard({
   };
 
   return (
-    <section className="rounded-[20px] border border-border bg-surface p-5 sm:p-6">
-      <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
-        JOIN WITH TEAM CODE
+    <section className="rounded-[12px] border border-border bg-surface p-5 sm:p-6">
+      <span className="db-eyebrow">
+        Join with a team code
       </span>
-      <h3 className="mt-1 font-display text-lg font-bold text-primary">
+      <h3 className="mt-1 text-base font-semibold text-primary">
         Join an existing project as a team member
       </h3>
       <p className="mt-1 text-xs text-muted">
@@ -198,7 +198,7 @@ export function JoinTeamCard({
 
       {error && (
         <p
-          className="mt-3 rounded-lg border border-rose-soft/60 bg-rose-soft/15 p-2.5 text-xs text-error"
+          className="mt-3 rounded-md border border-rose-soft/60 bg-rose-soft/15 p-2.5 text-xs text-error"
           role="alert"
         >
           {error}
@@ -220,7 +220,7 @@ export function JoinTeamCard({
             value={teamCode}
             onChange={(e) => setTeamCode(e.target.value.toUpperCase())}
             placeholder="e.g. MST-0047"
-            className="mt-1 h-10 w-full rounded-lg border border-border bg-neutral px-3 font-mono text-sm text-primary uppercase focus:border-primary focus:outline-none"
+            className="db-input mt-1 w-full font-mono uppercase"
           />
         </div>
         <div>
@@ -236,14 +236,14 @@ export function JoinTeamCard({
             value={memberName}
             onChange={(e) => setMemberName(e.target.value)}
             placeholder="Your full name"
-            className="mt-1 h-10 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary focus:border-primary focus:outline-none"
+            className="db-input mt-1 w-full"
           />
         </div>
         <div className="sm:col-span-2">
           <button
             type="submit"
             disabled={joining}
-            className="inline-flex min-h-10 items-center rounded-full bg-primary px-5 text-xs font-semibold text-white transition-colors hover:bg-primary/90 disabled:opacity-60"
+            className="db-btn db-btn-primary"
           >
             {joining ? "Joining team…" : "Join team as member →"}
           </button>
@@ -275,32 +275,32 @@ export function TeamInviteSection({
       await navigator.clipboard.writeText(teamCode);
       if (showToast) showToast("Team code copied to clipboard.");
     } catch {
-      if (showToast) showToast(`Team code: ${teamCode}`);
+      if (showToast) showToast(`Team code: ${teamCode}`, "info");
     }
   };
 
   const handleCopyInviteLink = async () => {
     const url =
       typeof window !== "undefined"
-        ? `${window.location.origin}/dashboard?join=${encodeURIComponent(teamCode)}`
-        : `/dashboard?join=${encodeURIComponent(teamCode)}`;
+        ? `${window.location.origin}/dashboard?join=${encodeURIComponent(teamCode)}#team`
+        : `/dashboard?join=${encodeURIComponent(teamCode)}#team`;
     try {
       await navigator.clipboard.writeText(url);
       if (showToast) showToast("Invite link copied to clipboard.");
     } catch {
-      if (showToast) showToast(url);
+      if (showToast) showToast(url, "info");
     }
   };
 
   if (isMember) {
     return (
-      <section className="rounded-[20px] border border-border bg-surface p-5 sm:p-6">
+      <section className="rounded-[12px] border border-border bg-surface p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
-              TEAM MEMBERSHIP
+            <span className="db-eyebrow">
+              Team membership
             </span>
-            <h2 className="mt-1 font-display text-lg font-bold text-primary">
+            <h2 className="mt-1 text-base font-semibold text-primary">
               Joined as Team Member
             </h2>
           </div>
@@ -320,7 +320,7 @@ export function TeamInviteSection({
           <button
             type="button"
             onClick={onLeaveTeam}
-            className="inline-flex min-h-9 items-center rounded-full border border-border bg-neutral px-4 text-xs font-semibold text-primary transition-colors hover:border-primary"
+            className="db-btn"
           >
             Leave team
           </button>
@@ -331,13 +331,13 @@ export function TeamInviteSection({
 
   return (
     <div className="space-y-4">
-      <section className="rounded-[20px] border border-border bg-surface p-5 sm:p-6">
+      <section className="rounded-[12px] border border-border bg-surface p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
-              INVITE TEAM MEMBERS
+            <span className="db-eyebrow">
+              Invite teammates
             </span>
-            <h2 className="mt-1 font-display text-lg font-bold text-primary">
+            <h2 className="mt-1 text-base font-semibold text-primary">
               Share your team code
             </h2>
             <p className="mt-1 text-xs text-muted">
@@ -348,33 +348,33 @@ export function TeamInviteSection({
           <button
             type="button"
             onClick={() => setShowJoinBox((v) => !v)}
-            className="inline-flex min-h-9 items-center rounded-full border border-border bg-neutral px-3.5 text-xs font-semibold text-primary transition-colors hover:border-primary"
+            className="db-btn"
           >
             {showJoinBox ? "Hide join form" : "Join a team by code"}
           </button>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-neutral p-3.5">
-          <div className="min-w-0 flex-1">
-            <span className="block font-mono text-[10px] font-semibold tracking-[0.12em] text-muted uppercase">
-              TEAM INVITE CODE
+        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-[12px] border border-border bg-neutral p-3.5">
+          <div className="w-full min-w-0 sm:w-auto sm:flex-1">
+            <span className="db-eyebrow block">
+              Team invite code
             </span>
             <span className="mt-0.5 block font-mono text-base font-bold tracking-wider text-primary">
               {teamCode}
             </span>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex w-full gap-2 sm:w-auto">
             <button
               type="button"
               onClick={() => void handleCopyCode()}
-              className="inline-flex min-h-9 items-center rounded-full bg-primary px-4 text-xs font-semibold text-white transition-colors hover:bg-primary/90"
+              className="db-btn db-btn-primary flex-1 sm:flex-none"
             >
               Copy code
             </button>
             <button
               type="button"
               onClick={() => void handleCopyInviteLink()}
-              className="inline-flex min-h-9 items-center rounded-full border border-border bg-surface px-4 text-xs font-semibold text-primary transition-colors hover:border-primary"
+              className="db-btn flex-1 sm:flex-none"
             >
               Copy invite link
             </button>

@@ -9,7 +9,7 @@ export interface SeaIntroProps {
 export function SeaIntro({ so, showStory, chromePE }: SeaIntroProps) {
   return (
     <div
-      className="absolute flex max-w-[440px] flex-col gap-[10px] text-white"
+      className="sea-intro absolute flex max-w-[440px] flex-col gap-[10px] text-white"
       style={{
         top: so.top,
         left: so.left,
@@ -50,7 +50,13 @@ export function SeaIntro({ so, showStory, chromePE }: SeaIntroProps) {
       >
         {so.name}
       </h1>
-      <span className="body-lg" style={{ color: "rgba(255,255,255,.9)" }}>
+      <span
+        className="sea-intro-sub body-lg"
+        style={{
+          color: "rgba(255,255,255,.9)",
+          textShadow: "0 1px 12px rgba(0,0,0,.65)",
+        }}
+      >
         {so.subtitle}
       </span>
       {showStory && (

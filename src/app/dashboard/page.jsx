@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogoIcon } from "@/components/ui/Icons";
+import { Toaster, useToasts } from "@/components/ui/Toaster";
 import {
   JoinTeamCard,
   TeamInviteSection,
@@ -32,6 +33,9 @@ import {
   validateLevelSubmission,
 } from "@/config/app";
 import { cn } from "@/lib/cn";
+import "./dashboard.css";
+import { BuildersSection } from "./BuildersSection";
+import { RewardsSection } from "./RewardsSection";
 
 const DRAFT_STORAGE_KEY = "mst-bp.draft.v1";
 const VALID_TAB_IDS = new Set(DASHBOARD_TABS.map((t) => t.id));
@@ -106,7 +110,6 @@ export default function BuilderPortalPage() {
   const router = useRouter();
   const tabBaseId = useId();
   const tabRefs = useRef({});
-  const toastTimerRef = useRef(null);
 
   const [activeTab, setActiveTab] = useState("home");
   const [authStatus, setAuthStatus] = useState("checking"); // checking | unauthenticated | authenticated
@@ -132,7 +135,7 @@ export default function BuilderPortalPage() {
   const [teamEditSaving, setTeamEditSaving] = useState(false);
   const [teamMembership, setTeamMembership] = useState(null);
   const [joinCodeParam, setJoinCodeParam] = useState("");
-  const [toastMsg, setToastMsg] = useState("");
+  const { toasts, showToast, dismiss } = useToasts();
 
   // Onboarding (team & project)
   const [teamForm, setTeamForm] = useState({ teamName: "", teamMembers: "" });
@@ -187,12 +190,6 @@ export default function BuilderPortalPage() {
   const [bankSaving, setBankSaving] = useState(false);
   const [bankSaved, setBankSaved] = useState(false);
 
-  const showToast = useCallback((message) => {
-    setToastMsg(message);
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToastMsg(""), 3400);
-  }, []);
-
   useEffect(() => {
     const timer = setTimeout(() => {
       if (typeof window !== "undefined") {
@@ -201,13 +198,12 @@ export default function BuilderPortalPage() {
         );
         if (joinParam) {
           setJoinCodeParam(joinParam.trim().toUpperCase());
+          // Invite links open the tab that holds the join form.
+          if (!window.location.hash) window.location.hash = "team";
         }
       }
     }, 0);
-    return () => {
-      clearTimeout(timer);
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    };
+    return () => clearTimeout(timer);
   }, []);
 
   const hydrateFormFromProject = useCallback((proj) => {
@@ -425,9 +421,9 @@ export default function BuilderPortalPage() {
 
   const handleTabKeyDown = (e, currentIdx) => {
     let targetIdx = null;
-    if (e.key === "ArrowRight") {
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") {
       targetIdx = (currentIdx + 1) % DASHBOARD_TABS.length;
-    } else if (e.key === "ArrowLeft") {
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
       targetIdx =
         (currentIdx - 1 + DASHBOARD_TABS.length) % DASHBOARD_TABS.length;
     } else if (e.key === "Home") {
@@ -524,8 +520,12 @@ export default function BuilderPortalPage() {
           `Signed in with Google as ${res.project?.founderName || "Founder"}`,
         );
       } catch (err) {
+        const message = err instanceof Error ? err.message : "";
+        // Server setup errors are not something a visitor can act on.
         setAuthError(
-          err instanceof Error ? err.message : "Google authentication failed.",
+          !message || /not configured/i.test(message)
+            ? "Google sign-in isn’t available right now. Please use your email and password."
+            : message,
         );
       } finally {
         setAuthSubmitting(false);
@@ -551,7 +551,11 @@ export default function BuilderPortalPage() {
         theme: "outline",
         size: "large",
         shape: "pill",
-        width: 360,
+        // Google accepts 200–400px; fit narrow phones.
+        width: Math.max(
+          200,
+          Math.min(360, googleBtnRef.current.clientWidth || 360),
+        ),
         text: "continue_with",
       });
     };
@@ -579,6 +583,14 @@ export default function BuilderPortalPage() {
     script.async = true;
     script.defer = true;
     script.addEventListener("load", renderGoogleButton);
+    script.addEventListener("error", () => {
+      script.remove();
+      if (!cancelled) {
+        setAuthError(
+          "Google sign-in couldn’t load. Please use your email and password.",
+        );
+      }
+    });
     document.head.appendChild(script);
 
     return () => {
@@ -596,14 +608,16 @@ export default function BuilderPortalPage() {
     showToast("Signed out.");
   };
 
+  // Refreshes server data only. Rehydrating the forms here would discard
+  // unsaved submission and profile drafts.
   const refreshTeamAndProject = useCallback(async () => {
     setTeamRefreshError("");
     try {
       const meRes = await getCurrentProject();
       if (meRes?.project) {
         setProject(meRes.project);
-        hydrateFormFromProject(meRes.project);
       }
+      return true;
     } catch (err) {
       if (err && err.status === 401) {
         setAuthStatus("unauthenticated");
@@ -614,8 +628,14 @@ export default function BuilderPortalPage() {
             : "Unable to fetch team and project details.",
         );
       }
+      return false;
     }
-  }, [hydrateFormFromProject]);
+  }, []);
+
+  const expireSession = useCallback(() => {
+    setAuthStatus("unauthenticated");
+    setAuthError("Your session expired. Please log in again.");
+  }, []);
 
   const openTeamEditor = () => {
     setEditTeamName(project?.teamName || "");
@@ -787,7 +807,6 @@ export default function BuilderPortalPage() {
     const errs = validateLevelSubmission(levelObj, checks, data);
     setLevelErrors(errs);
     if (Object.keys(errs).length > 0) {
-      showToast("Please complete all required checks and fields.");
       return;
     }
 
@@ -807,7 +826,6 @@ export default function BuilderPortalPage() {
       const msg =
         err instanceof Error ? err.message : "Level submission failed.";
       setLevelErrors({ _submit: msg });
-      showToast(msg);
     } finally {
       setLevelSubmitting(false);
     }
@@ -818,7 +836,6 @@ export default function BuilderPortalPage() {
     const errs = validateBuilderProfile(profileForm);
     setProfileErrors(errs);
     if (Object.keys(errs).length > 0) {
-      showToast("Please fix the highlighted profile fields.");
       return;
     }
 
@@ -863,7 +880,6 @@ export default function BuilderPortalPage() {
       const msg =
         err instanceof Error ? err.message : "Could not update profile.";
       setProfileErrors({ _submit: msg });
-      showToast(msg);
     } finally {
       setProfileSaving(false);
     }
@@ -874,7 +890,6 @@ export default function BuilderPortalPage() {
     const errs = validateBankDetails(bankForm);
     setBankErrors(errs);
     if (Object.keys(errs).length > 0) {
-      showToast("Please fix the highlighted banking fields.");
       return;
     }
 
@@ -908,7 +923,6 @@ export default function BuilderPortalPage() {
       const msg =
         err instanceof Error ? err.message : "Could not save banking details.";
       setBankErrors({ _submit: msg });
-      showToast(msg);
     } finally {
       setBankSaving(false);
     }
@@ -935,14 +949,14 @@ export default function BuilderPortalPage() {
     <div className="fixed inset-0 overflow-y-auto bg-neutral font-sans text-primary">
       {/* Slim Top Bar */}
       <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="db-shell flex min-h-16 items-center justify-between gap-2 sm:gap-4">
           <button
             type="button"
             onClick={() => router.push(ROUTES.home)}
             className="hero-brand text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
           >
             <LogoIcon className="text-primary" width={38} height={32} />
-            <div className="hero-brand-text">
+            <div className="hero-brand-text max-[420px]:hidden">
               <span className="hero-brand-title !text-primary">
                 MST BLOCKCHAIN
               </span>
@@ -952,11 +966,11 @@ export default function BuilderPortalPage() {
             </div>
           </button>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 sm:gap-2.5">
             <button
               type="button"
               onClick={() => router.push(ROUTES.home)}
-              className="inline-flex min-h-10 items-center rounded-full border border-border bg-surface px-4 text-xs font-semibold text-primary transition-colors hover:border-primary"
+              className="db-btn"
             >
               Back to site
             </button>
@@ -977,7 +991,7 @@ export default function BuilderPortalPage() {
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="inline-flex min-h-10 items-center rounded-full border border-border bg-surface px-4 text-xs font-semibold text-muted transition-colors hover:border-primary hover:text-primary"
+                  className="db-btn"
                 >
                   Sign out
                 </button>
@@ -990,11 +1004,11 @@ export default function BuilderPortalPage() {
       {/* UNAUTHENTICATED: SIGN IN / CREATE ACCOUNT GATE */}
       {authStatus === "unauthenticated" && (
         <main className="mx-auto max-w-md px-4 py-14 sm:px-6">
-          <div className="rounded-[20px] border border-border bg-surface p-6 sm:p-8">
-            <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
-              BUILDER PORTAL ACCESS
+          <div className="rounded-[12px] border border-border bg-surface p-6 sm:p-8">
+            <span className="db-eyebrow">
+              Builder portal
             </span>
-            <h1 className="mt-2 font-display text-2xl font-bold text-primary">
+            <h1 className="mt-2 db-title">
               {authMode === "login"
                 ? "Sign in to your startup"
                 : "Create your founder account"}
@@ -1040,7 +1054,7 @@ export default function BuilderPortalPage() {
             {authError && (
               <div
                 role="alert"
-                className="mt-4 rounded-lg border border-rose-soft/60 bg-rose-soft/15 p-3 text-xs text-error"
+                className="mt-4 rounded-md border border-rose-soft/60 bg-rose-soft/15 p-3 text-xs text-error"
               >
                 {authError}
               </div>
@@ -1071,7 +1085,7 @@ export default function BuilderPortalPage() {
                       }))
                     }
                     placeholder="Ada Lovelace"
-                    className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary focus:border-primary focus:outline-none"
+                    className="db-input mt-1.5 w-full"
                   />
                 </div>
               )}
@@ -1092,7 +1106,7 @@ export default function BuilderPortalPage() {
                     setAuthForm((p) => ({ ...p, email: e.target.value }))
                   }
                   placeholder="founder@startup.xyz"
-                  className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary focus:border-primary focus:outline-none"
+                  className="db-input mt-1.5 w-full"
                 />
               </div>
 
@@ -1112,14 +1126,14 @@ export default function BuilderPortalPage() {
                     setAuthForm((p) => ({ ...p, password: e.target.value }))
                   }
                   placeholder="••••••••"
-                  className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary focus:border-primary focus:outline-none"
+                  className="db-input mt-1.5 w-full"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={authSubmitting}
-                className="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-primary px-6 text-xs font-semibold text-white transition-colors hover:bg-primary/90 disabled:opacity-60"
+                className="db-btn db-btn-primary w-full"
               >
                 {authSubmitting
                   ? "Please wait…"
@@ -1148,10 +1162,10 @@ export default function BuilderPortalPage() {
                 disabled={authSubmitting}
                 onClick={() =>
                   setAuthError(
-                    "Google Sign-In requires NEXT_PUBLIC_GOOGLE_CLIENT_ID in .env.local matching your backend Google OAuth Client ID.",
+                    "Google sign-in isn’t available right now. Please use your email and password.",
                   )
                 }
-                className="inline-flex min-h-11 w-full items-center justify-center gap-2.5 rounded-full border border-border bg-surface px-6 text-xs font-semibold text-primary transition-colors hover:border-primary disabled:opacity-60"
+                className="db-btn w-full"
               >
                 <svg
                   width="16"
@@ -1193,89 +1207,70 @@ export default function BuilderPortalPage() {
       {/* AUTHENTICATED PORTAL */}
       {authStatus === "authenticated" && (
         <>
+          <div className={cn("db-shell db-layout", vm && "has-nav")}>
           {vm && (
-            <div className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur-sm">
-              <div className="mx-auto max-w-6xl px-4 sm:px-6">
-                <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
-                      ACTIVE STARTUP
-                    </span>
-                    <span className="font-display text-base font-bold text-primary">
-                      {project.projectName || "Setup required"}
-                    </span>
-                    <span className="inline-flex items-center rounded-full border border-border bg-neutral px-3 py-1 font-mono text-xs font-medium text-primary">
-                      {vm.activeLevel
-                        ? `Level 0${vm.activeLevel.levelId} · ${vm.activeLevel.ocean}`
-                        : "Level 01 · Pacific"}
-                    </span>
-                    {project.certified && (
-                      <span className="inline-flex items-center rounded-full border border-mint-soft/60 bg-mint-soft/15 px-3 py-1 font-mono text-xs font-semibold text-success">
-                        Certified Pioneer
-                      </span>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      router.push(
-                        ROUTES.globe(
-                          vm.activeLevel ? vm.activeLevel.index : 0,
-                        ),
-                      )
-                    }
-                    className="inline-flex min-h-10 items-center rounded-full border border-border bg-surface px-4 text-xs font-semibold text-primary transition-colors hover:border-primary"
-                  >
-                    View on 3D Globe →
-                  </button>
-                </div>
-
-                <div
-                  role="tablist"
-                  aria-label="Builder Portal sections"
-                  className="-mb-px flex snap-x snap-mandatory gap-1 overflow-x-auto"
-                >
-                  {DASHBOARD_TABS.map((tab, idx) => {
-                    const isSelected = activeTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        ref={(el) => {
-                          tabRefs.current[tab.id] = el;
-                        }}
-                        id={`${tabBaseId}-tab-${tab.id}`}
-                        role="tab"
-                        type="button"
-                        aria-selected={isSelected}
-                        aria-controls={`${tabBaseId}-panel-${tab.id}`}
-                        tabIndex={isSelected ? 0 : -1}
-                        onClick={() => selectTab(tab.id)}
-                        onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                        className={cn(
-                          "min-h-11 shrink-0 snap-start border-b-2 px-3.5 py-2.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-                          isSelected
-                            ? "border-primary text-primary"
-                            : "border-transparent text-muted hover:text-primary",
-                        )}
-                      >
-                        <span className="hidden sm:inline">{tab.label}</span>
-                        <span className="sm:hidden">{tab.short}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+            <aside className="db-side">
+              <div className="db-side-head">
+                <p className="truncate text-sm font-semibold text-primary">
+                  {project.projectName || "Setup required"}
+                </p>
+                <p className="mt-0.5 text-xs text-muted">
+                  {project.certified
+                    ? "Certified Pioneer"
+                    : `Level 0${vm.activeLevel.levelId} · ${vm.activeLevel.ocean}`}
+                </p>
               </div>
-            </div>
+
+              <div
+                role="tablist"
+                aria-label="Builder Portal sections"
+                className="db-nav"
+              >
+                {DASHBOARD_TABS.map((tab, idx) => {
+                  const isSelected = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      ref={(el) => {
+                        tabRefs.current[tab.id] = el;
+                      }}
+                      id={`${tabBaseId}-tab-${tab.id}`}
+                      role="tab"
+                      type="button"
+                      aria-selected={isSelected}
+                      aria-controls={`${tabBaseId}-panel-${tab.id}`}
+                      tabIndex={isSelected ? 0 : -1}
+                      onClick={() => selectTab(tab.id)}
+                      onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                    >
+                      <span className="hidden sm:inline">{tab.label}</span>
+                      <span className="sm:hidden">{tab.short}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="db-side-foot">
+                <button
+                  type="button"
+                  onClick={() =>
+                    router.push(ROUTES.globe(vm.activeLevel.index))
+                  }
+                  className="db-btn w-full"
+                >
+                  View on 3D Globe →
+                </button>
+              </div>
+            </aside>
           )}
 
-          <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+          <main className="db-main">
             {loadError && (
-              <section className="rounded-[20px] border border-border bg-surface p-6 sm:p-8">
-                <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-error uppercase">
-                  API CONNECTION ERROR
+              <section className="rounded-[12px] border border-border bg-surface p-6 sm:p-8">
+                <span className="db-eyebrow !text-error">
+                  Connection error
                 </span>
-                <h1 className="mt-2 font-display text-2xl font-bold text-primary">
+                <h1 className="mt-2 db-title">
                   Could not load your builder workspace
                 </h1>
                 <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
@@ -1284,7 +1279,7 @@ export default function BuilderPortalPage() {
                 <button
                   type="button"
                   onClick={() => void handleRetryLoad()}
-                  className="mt-5 inline-flex min-h-10 items-center rounded-full bg-primary px-5 text-xs font-semibold text-white"
+                  className="db-btn db-btn-primary mt-5"
                 >
                   Retry
                 </button>
@@ -1300,12 +1295,13 @@ export default function BuilderPortalPage() {
                 className="motion-safe:animate-[heroFadeUp_220ms_ease-out]"
               >
                 {/* ONBOARDING BANNER IF TEAM OR PROJECT NOT SET */}
-                {(needsTeam || needsProject) && (
-                  <section className="mb-6 rounded-[20px] border border-primary bg-surface p-6">
-                    <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
-                      PROGRAM ONBOARDING · UNLOCK LEVEL 01
+                {(needsTeam || needsProject) &&
+                  (activeTab === "home" || activeTab === "team") && (
+                  <section className="mb-6 rounded-[12px] border border-primary bg-surface p-6">
+                    <span className="db-eyebrow">
+                      Onboarding
                     </span>
-                    <h2 className="mt-1 font-display text-xl font-bold text-primary">
+                    <h2 className="mt-1 text-lg font-semibold text-primary">
                       {needsTeam
                         ? "Step 1: Register your team"
                         : "Step 2: Register your project"}
@@ -1345,7 +1341,7 @@ export default function BuilderPortalPage() {
                               }))
                             }
                             placeholder="Tidewater Labs"
-                            className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary"
+                            className="db-input mt-1.5 w-full"
                           />
                         </div>
                         <div>
@@ -1366,14 +1362,14 @@ export default function BuilderPortalPage() {
                               }))
                             }
                             placeholder="Ada Lovelace, Charles Babbage"
-                            className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary"
+                            className="db-input mt-1.5 w-full"
                           />
                         </div>
                         <div className="sm:col-span-2">
                           <button
                             type="submit"
                             disabled={setupSubmitting}
-                            className="inline-flex min-h-10 items-center rounded-full bg-primary px-5 text-xs font-semibold text-white disabled:opacity-60"
+                            className="db-btn db-btn-primary"
                           >
                             {setupSubmitting
                               ? "Saving team…"
@@ -1405,7 +1401,7 @@ export default function BuilderPortalPage() {
                               }))
                             }
                             placeholder="ChainPay"
-                            className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary"
+                            className="db-input mt-1.5 w-full"
                           />
                         </div>
                         <div>
@@ -1426,14 +1422,14 @@ export default function BuilderPortalPage() {
                               }))
                             }
                             placeholder="DeFi / Agentic Blockchain / RWA"
-                            className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary"
+                            className="db-input mt-1.5 w-full"
                           />
                         </div>
                         <div className="sm:col-span-2">
                           <button
                             type="submit"
                             disabled={setupSubmitting}
-                            className="inline-flex min-h-10 items-center rounded-full bg-primary px-5 text-xs font-semibold text-white disabled:opacity-60"
+                            className="db-btn db-btn-primary"
                           >
                             {setupSubmitting
                               ? "Unlocking Level 1…"
@@ -1445,7 +1441,7 @@ export default function BuilderPortalPage() {
                   </section>
                 )}
 
-                {needsTeam && (
+                {needsTeam && activeTab === "team" && (
                   <div className="mb-6">
                     <JoinTeamCard
                       defaultName={project.founderName || ""}
@@ -1461,7 +1457,7 @@ export default function BuilderPortalPage() {
                 {activeTab === "home" && (
                   <div className="space-y-6">
                     <section>
-                      <h1 className="font-display text-2xl font-bold tracking-tight text-primary sm:text-3xl">
+                      <h1 className="db-title">
                         Welcome back, {project.founderName}
                       </h1>
                       <p className="mt-1.5 text-sm text-muted">
@@ -1472,11 +1468,11 @@ export default function BuilderPortalPage() {
                     </section>
 
                     <div className="grid gap-4 lg:grid-cols-12">
-                      <section className="rounded-[20px] border border-primary/15 bg-void p-6 text-white lg:col-span-7">
+                      <section className="rounded-[12px] border border-primary/15 bg-void p-6 text-white lg:col-span-7">
                         <div className="flex flex-wrap items-start justify-between gap-4">
                           <div>
-                            <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-white/60 uppercase">
-                              CURRENT VOYAGE
+                            <span className="db-eyebrow !text-white/70">
+                              Current voyage
                             </span>
                             <h2 className="mt-1.5 font-display text-2xl font-bold text-white">
                               Level 0{vm.activeLevel.levelId} ·{" "}
@@ -1525,9 +1521,9 @@ export default function BuilderPortalPage() {
                         </div>
                       </section>
 
-                      <div className="grid gap-4 sm:grid-cols-2 lg:col-span-5 lg:grid-cols-1">
+                      <div className="db-stats lg:col-span-5 lg:!grid-cols-1">
                         <StatTile
-                          label="LEVELS APPROVED"
+                          label="Levels approved"
                           value={`${vm.doneCount} / 7`}
                           sub={
                             vm.pendingCount > 0
@@ -1536,7 +1532,7 @@ export default function BuilderPortalPage() {
                           }
                         />
                         <StatTile
-                          label="EARNED BADGES"
+                          label="Badges earned"
                           value={String((project.badges || []).length)}
                           sub={
                             (project.badges || []).length > 0
@@ -1551,11 +1547,11 @@ export default function BuilderPortalPage() {
                     <div className="grid gap-6 lg:grid-cols-12">
                       <section
                         id="program-levels"
-                        className="rounded-[20px] border border-border bg-surface p-5 sm:p-6 lg:col-span-7"
+                        className="rounded-[12px] border border-border bg-surface p-5 sm:p-6 lg:col-span-7"
                       >
                         <div className="flex items-center justify-between gap-3">
-                          <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
-                            PROGRAM LEVELS (01–07)
+                          <span className="db-eyebrow">
+                            Program levels
                           </span>
                           <span className="font-mono text-xs text-muted">
                             {project.builderId || "Founder"}
@@ -1578,7 +1574,7 @@ export default function BuilderPortalPage() {
                                   </span>
                                   <StatusChip status={lvl.status} />
                                   {lvl.rewarded && (
-                                    <span className="rounded-lg border border-mint-soft/60 bg-mint-soft/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-success">
+                                    <span className="rounded-md border border-mint-soft/60 bg-mint-soft/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-success">
                                       Rewarded
                                     </span>
                                   )}
@@ -1596,7 +1592,7 @@ export default function BuilderPortalPage() {
                                   setLevelErrors({});
                                   selectTab("milestones");
                                 }}
-                                className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-full border border-border bg-surface px-4 text-xs font-semibold text-primary transition-colors hover:border-primary"
+                                className="db-btn shrink-0"
                               >
                                 {lvl.status === "current"
                                   ? "Submit"
@@ -1607,9 +1603,9 @@ export default function BuilderPortalPage() {
                         </div>
                       </section>
 
-                      <section className="rounded-[20px] border border-border bg-surface p-5 sm:p-6 lg:col-span-5">
-                        <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
-                          RECENT ACTIVITY
+                      <section className="rounded-[12px] border border-border bg-surface p-5 sm:p-6 lg:col-span-5">
+                        <span className="db-eyebrow">
+                          Recent activity
                         </span>
                         {vm.recentActivity.length === 0 ? (
                           <p className="mt-3 text-xs text-muted">
@@ -1647,7 +1643,7 @@ export default function BuilderPortalPage() {
                 {activeTab === "milestones" && selectedLevel && (
                   <div className="space-y-6">
                     <section>
-                      <h1 className="font-display text-2xl font-bold tracking-tight text-primary sm:text-3xl">
+                      <h1 className="db-title">
                         Level deliverables &amp; submissions
                       </h1>
                       <p className="mt-1.5 text-sm text-muted">
@@ -1671,7 +1667,7 @@ export default function BuilderPortalPage() {
                                 setLevelErrors({});
                               }}
                               className={cn(
-                                "w-full rounded-[20px] border p-4 text-left transition-colors",
+                                "w-full rounded-[12px] border p-4 text-left transition-colors",
                                 isSelected
                                   ? "border-primary bg-surface"
                                   : "border-border bg-surface hover:border-secondary",
@@ -1705,14 +1701,14 @@ export default function BuilderPortalPage() {
                       </div>
 
                       {/* Right: Dynamic Milestones, Checklist & Form from GET /api/levels */}
-                      <section className="rounded-[20px] border border-border bg-surface p-5 sm:p-6 lg:col-span-8">
+                      <section className="rounded-[12px] border border-border bg-surface p-5 sm:p-6 lg:col-span-8">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div>
-                            <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
+                            <span className="db-eyebrow">
                               LEVEL 0{selectedLevel.levelId} ·{" "}
                               {selectedLevel.ocean}
                             </span>
-                            <h2 className="mt-1 font-display text-xl font-bold text-primary">
+                            <h2 className="mt-1 text-lg font-semibold text-primary">
                               {selectedLevel.title}
                             </h2>
                             <p className="mt-1 text-sm text-muted">
@@ -1725,7 +1721,7 @@ export default function BuilderPortalPage() {
                         {selectedLevel.rejectionReason && (
                           <div
                             role="alert"
-                            className="mt-4 rounded-lg border border-rose-soft/60 bg-rose-soft/15 p-3.5 text-xs text-primary"
+                            className="mt-4 rounded-md border border-rose-soft/60 bg-rose-soft/15 p-3.5 text-xs text-primary"
                           >
                             <span className="font-mono text-[10px] font-semibold tracking-wider text-error uppercase">
                               Reviewer feedback:{" "}
@@ -1735,14 +1731,14 @@ export default function BuilderPortalPage() {
                         )}
 
                         {selectedLevel.status === "locked" && (
-                          <div className="mt-4 rounded-lg border border-border bg-neutral p-4 text-xs text-muted">
+                          <div className="mt-4 rounded-md border border-border bg-neutral p-4 text-xs text-muted">
                             This level is locked. Complete your team/project
                             setup and previous levels to unlock it.
                           </div>
                         )}
 
                         {selectedLevel.status === "pending_review" && (
-                          <div className="mt-4 rounded-lg border border-amber-soft/60 bg-amber-soft/15 p-4 text-xs text-primary">
+                          <div className="mt-4 rounded-md border border-amber-soft/60 bg-amber-soft/15 p-4 text-xs text-primary">
                             Submitted on{" "}
                             {formatApiDate(selectedLevel.submittedAt)} — awaiting
                             MST admin review.
@@ -1750,7 +1746,7 @@ export default function BuilderPortalPage() {
                         )}
 
                         {selectedLevel.status === "done" && (
-                          <div className="mt-4 rounded-lg border border-mint-soft/60 bg-mint-soft/15 p-4 text-xs text-success">
+                          <div className="mt-4 rounded-md border border-mint-soft/60 bg-mint-soft/15 p-4 text-xs text-success">
                             Approved{" "}
                             {selectedLevel.reviewedAt
                               ? `on ${formatApiDate(selectedLevel.reviewedAt)}`
@@ -1769,7 +1765,7 @@ export default function BuilderPortalPage() {
                         >
                           {levelErrors._submit && (
                             <p
-                              className="rounded-lg border border-rose-soft/60 bg-rose-soft/15 p-3 text-xs text-error"
+                              className="rounded-md border border-rose-soft/60 bg-rose-soft/15 p-3 text-xs text-error"
                               role="alert"
                             >
                               {levelErrors._submit}
@@ -1779,8 +1775,8 @@ export default function BuilderPortalPage() {
                           {/* Requirements Checklist */}
                           <div>
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
-                                CHECKLIST REQUIREMENTS (
+                              <span className="db-eyebrow">
+                                Checklist (
                                 {(checksByLevel[selectedLevel.levelId] || [])
                                   .length}{" "}
                                 selected)
@@ -1815,7 +1811,7 @@ export default function BuilderPortalPage() {
                                 (group) => (
                                   <div
                                     key={group.id}
-                                    className="rounded-2xl border border-border bg-[#F8FAFC] p-5 sm:p-6"
+                                    className="rounded-[12px] border border-border bg-[#F8FAFC] p-5 sm:p-6"
                                   >
                                     <div className="border-b border-border pb-3 text-sm font-semibold text-primary">
                                       {group.id !== "all"
@@ -1862,12 +1858,12 @@ export default function BuilderPortalPage() {
 
                           {/* Dynamic Fields from GET /api/levels */}
                           <div className="space-y-4">
-                            <span className="block font-mono text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
-                              SUBMISSION FIELDS
+                            <span className="db-eyebrow block">
+                              Submission fields
                             </span>
                             {selectedLevel.fields.length === 0 ? (
                               <p className="text-xs text-muted">
-                                Loading form fields from API…
+                                Loading form fields…
                               </p>
                             ) : (
                               selectedLevel.fields.map((field) => {
@@ -1923,7 +1919,7 @@ export default function BuilderPortalPage() {
                                             ? "https://... (one URL per line)"
                                             : "")
                                         }
-                                        className="mt-1.5 w-full rounded-lg border border-border bg-neutral p-3 text-sm text-primary focus:border-primary focus:outline-none disabled:opacity-65"
+                                        className="db-textarea mt-1.5"
                                       />
                                     ) : (
                                       <input
@@ -1941,7 +1937,7 @@ export default function BuilderPortalPage() {
                                           )
                                         }
                                         placeholder={field.placeholder || ""}
-                                        className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary focus:border-primary focus:outline-none disabled:opacity-65"
+                                        className="db-input mt-1.5 w-full"
                                       />
                                     )}
                                     {levelErrors[field.key] && (
@@ -1960,7 +1956,7 @@ export default function BuilderPortalPage() {
 
                           {selectedLevel.status === "current" &&
                             (isTeamMember ? (
-                              <p className="rounded-xl border border-border bg-neutral px-4 py-3 text-xs text-muted">
+                              <p className="rounded-[12px] border border-border bg-neutral px-4 py-3 text-xs text-muted">
                                 Viewing as{" "}
                                 <strong className="text-primary">
                                   Team Member
@@ -1972,7 +1968,7 @@ export default function BuilderPortalPage() {
                               <button
                                 type="submit"
                                 disabled={levelSubmitting}
-                                className="inline-flex min-h-11 items-center rounded-full bg-primary px-6 text-xs font-semibold text-white transition-colors hover:bg-primary/90 disabled:opacity-60"
+                                className="db-btn db-btn-primary"
                               >
                                 {levelSubmitting
                                   ? "Submitting…"
@@ -1989,7 +1985,7 @@ export default function BuilderPortalPage() {
                 {activeTab === "gtm" && (
                   <div className="space-y-6">
                     <section>
-                      <h1 className="font-display text-2xl font-bold tracking-tight text-primary sm:text-3xl">
+                      <h1 className="db-title">
                         Founder profile
                       </h1>
                       <p className="mt-1.5 text-sm text-muted">
@@ -2000,9 +1996,9 @@ export default function BuilderPortalPage() {
 
                     <div className="grid items-start gap-6 lg:grid-cols-12">
                       <div className="space-y-6 lg:col-span-5">
-                        <section className="rounded-[20px] border border-border bg-surface p-5 sm:p-6">
-                          <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
-                            BUILDER PROFILE
+                        <section className="rounded-[12px] border border-border bg-surface p-5 sm:p-6">
+                          <span className="db-eyebrow">
+                            Builder profile
                           </span>
                           <div className="mt-4 space-y-3 text-xs">
                             <div className="flex justify-between gap-2 border-b border-border pb-2">
@@ -2057,9 +2053,9 @@ export default function BuilderPortalPage() {
                         </section>
 
                         {!isTeamMember && (
-                          <section className="rounded-[20px] border border-border bg-surface p-5 sm:p-6">
-                            <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
-                              BANKING DETAILS (PAYOUTS)
+                          <section className="rounded-[12px] border border-border bg-surface p-5 sm:p-6">
+                            <span className="db-eyebrow">
+                              Payout details
                             </span>
                           <p className="mt-1 text-xs text-muted">
                             Stored securely in your builder profile for grant
@@ -2068,7 +2064,7 @@ export default function BuilderPortalPage() {
 
                           {bankErrors._submit && (
                             <p
-                              className="mt-3 rounded-lg border border-rose-soft/60 bg-rose-soft/15 p-3 text-xs text-error"
+                              className="mt-3 rounded-md border border-rose-soft/60 bg-rose-soft/15 p-3 text-xs text-error"
                               role="alert"
                             >
                               {bankErrors._submit}
@@ -2098,7 +2094,7 @@ export default function BuilderPortalPage() {
                                   }))
                                 }
                                 placeholder="Ada Lovelace"
-                                className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary focus:border-primary focus:outline-none"
+                                className="db-input mt-1.5 w-full"
                               />
                               {bankErrors.accountHolderName && (
                                 <p
@@ -2129,7 +2125,7 @@ export default function BuilderPortalPage() {
                                   }))
                                 }
                                 placeholder="123456789012"
-                                className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 font-mono text-sm text-primary focus:border-primary focus:outline-none"
+                                className="db-input mt-1.5 w-full font-mono"
                               />
                               {bankErrors.accountNumber && (
                                 <p
@@ -2159,7 +2155,7 @@ export default function BuilderPortalPage() {
                                   }))
                                 }
                                 placeholder="SBIN0001234"
-                                className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 font-mono text-sm uppercase text-primary focus:border-primary focus:outline-none"
+                                className="db-input mt-1.5 w-full font-mono uppercase"
                               />
                               {bankErrors.ifscCode && (
                                 <p
@@ -2189,7 +2185,7 @@ export default function BuilderPortalPage() {
                                   }))
                                 }
                                 placeholder="State Bank of India"
-                                className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary focus:border-primary focus:outline-none"
+                                className="db-input mt-1.5 w-full"
                               />
                               {bankErrors.bankName && (
                                 <p
@@ -2219,7 +2215,7 @@ export default function BuilderPortalPage() {
                                   }))
                                 }
                                 placeholder="Pune Main Branch"
-                                className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary focus:border-primary focus:outline-none"
+                                className="db-input mt-1.5 w-full"
                               />
                               {bankErrors.branchName && (
                                 <p
@@ -2249,7 +2245,7 @@ export default function BuilderPortalPage() {
                                   }))
                                 }
                                 placeholder="0x775b29847a3d61E1d9102e8974013522a4EFBE2F"
-                                className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 font-mono text-sm text-primary focus:border-primary focus:outline-none"
+                                className="db-input mt-1.5 w-full font-mono"
                               />
                               {bankErrors.walletAddress && (
                                 <p
@@ -2264,7 +2260,7 @@ export default function BuilderPortalPage() {
                             <button
                               type="submit"
                               disabled={bankSaving}
-                              className="inline-flex min-h-11 items-center rounded-full bg-primary px-6 text-xs font-semibold text-white transition-colors hover:bg-primary/90 disabled:opacity-60"
+                              className="db-btn db-btn-primary"
                             >
                               {bankSaving
                                 ? bankSaved
@@ -2279,18 +2275,17 @@ export default function BuilderPortalPage() {
                         )}
                       </div>
 
-                      <section className="rounded-[20px] border border-border bg-surface p-5 sm:p-6 lg:col-span-7">
-                        <h2 className="font-display text-lg font-bold text-primary">
+                      <section className="rounded-[12px] border border-border bg-surface p-5 sm:p-6 lg:col-span-7">
+                        <h2 className="text-base font-semibold text-primary">
                           Edit founder profile
                         </h2>
                         <p className="mt-1 text-xs text-muted">
-                          Synced with your MST Startup Builder profile
-                          (PATCH /api/profile).
+                          Shown on your builder profile.
                         </p>
 
                         {profileErrors._submit && (
                           <p
-                            className="mt-3 rounded-lg border border-rose-soft/60 bg-rose-soft/15 p-3 text-xs text-error"
+                            className="mt-3 rounded-md border border-rose-soft/60 bg-rose-soft/15 p-3 text-xs text-error"
                             role="alert"
                           >
                             {profileErrors._submit}
@@ -2320,7 +2315,7 @@ export default function BuilderPortalPage() {
                                 }))
                               }
                               placeholder="Ada Lovelace"
-                              className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary focus:border-primary focus:outline-none"
+                              className="db-input mt-1.5 w-full"
                             />
                             {profileErrors.fullName && (
                               <p className="mt-1 text-xs text-error" role="alert">
@@ -2347,7 +2342,7 @@ export default function BuilderPortalPage() {
                                 }))
                               }
                               placeholder="Enter phone number"
-                              className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary focus:border-primary focus:outline-none"
+                              className="db-input mt-1.5 w-full"
                             />
                             {profileErrors.phone && (
                               <p className="mt-1 text-xs text-error" role="alert">
@@ -2374,7 +2369,7 @@ export default function BuilderPortalPage() {
                                 }))
                               }
                               placeholder="https://example.com/avatar.png"
-                              className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary focus:border-primary focus:outline-none"
+                              className="db-input mt-1.5 w-full"
                             />
                             {profileErrors.profilePictureUrl && (
                               <p className="mt-1 text-xs text-error" role="alert">
@@ -2401,7 +2396,7 @@ export default function BuilderPortalPage() {
                                 }))
                               }
                               placeholder="Pune"
-                              className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary focus:border-primary focus:outline-none"
+                              className="db-input mt-1.5 w-full"
                             />
                           </div>
 
@@ -2423,7 +2418,7 @@ export default function BuilderPortalPage() {
                                 }))
                               }
                               placeholder="India"
-                              className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary focus:border-primary focus:outline-none"
+                              className="db-input mt-1.5 w-full"
                             />
                           </div>
 
@@ -2445,7 +2440,7 @@ export default function BuilderPortalPage() {
                                 }))
                               }
                               placeholder="Solidity, React, Product"
-                              className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary focus:border-primary focus:outline-none"
+                              className="db-input mt-1.5 w-full"
                             />
                             {profileErrors.skills && (
                               <p className="mt-1 text-xs text-error" role="alert">
@@ -2477,7 +2472,7 @@ export default function BuilderPortalPage() {
                                 }))
                               }
                               placeholder="Full-stack developer building DeFi tools on MST Blockchain."
-                              className="mt-1.5 w-full rounded-lg border border-border bg-neutral p-3 text-sm text-primary focus:border-primary focus:outline-none"
+                              className="db-textarea mt-1.5"
                             />
                             {profileErrors.bio && (
                               <p className="mt-1 text-xs text-error" role="alert">
@@ -2509,7 +2504,7 @@ export default function BuilderPortalPage() {
                                 }))
                               }
                               placeholder="B.Tech CS; 3 years building fintech and Web3 infrastructure."
-                              className="mt-1.5 w-full rounded-lg border border-border bg-neutral p-3 text-sm text-primary focus:border-primary focus:outline-none"
+                              className="db-textarea mt-1.5"
                             />
                             {profileErrors.experience && (
                               <p className="mt-1 text-xs text-error" role="alert">
@@ -2536,7 +2531,7 @@ export default function BuilderPortalPage() {
                                 }))
                               }
                               placeholder="https://linkedin.com/in/ada"
-                              className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary focus:border-primary focus:outline-none"
+                              className="db-input mt-1.5 w-full"
                             />
                             {profileErrors.linkedinUrl && (
                               <p className="mt-1 text-xs text-error" role="alert">
@@ -2563,7 +2558,7 @@ export default function BuilderPortalPage() {
                                 }))
                               }
                               placeholder="https://x.com/ada"
-                              className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary focus:border-primary focus:outline-none"
+                              className="db-input mt-1.5 w-full"
                             />
                             {profileErrors.xUrl && (
                               <p className="mt-1 text-xs text-error" role="alert">
@@ -2590,7 +2585,7 @@ export default function BuilderPortalPage() {
                                 }))
                               }
                               placeholder="https://github.com/ada"
-                              className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary focus:border-primary focus:outline-none"
+                              className="db-input mt-1.5 w-full"
                             />
                             {profileErrors.githubUrl && (
                               <p className="mt-1 text-xs text-error" role="alert">
@@ -2617,7 +2612,7 @@ export default function BuilderPortalPage() {
                                 }))
                               }
                               placeholder="https://ada.dev"
-                              className="mt-1.5 h-11 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary focus:border-primary focus:outline-none"
+                              className="db-input mt-1.5 w-full"
                             />
                             {profileErrors.portfolioUrl && (
                               <p className="mt-1 text-xs text-error" role="alert">
@@ -2630,7 +2625,7 @@ export default function BuilderPortalPage() {
                             <button
                               type="submit"
                               disabled={profileSaving}
-                              className="inline-flex min-h-11 items-center rounded-full bg-primary px-6 text-xs font-semibold text-white transition-colors hover:bg-primary/90 disabled:opacity-60"
+                              className="db-btn db-btn-primary"
                             >
                               {profileSaving
                                 ? profileSaved
@@ -2651,18 +2646,17 @@ export default function BuilderPortalPage() {
                 {activeTab === "team" && (
                   <div className="space-y-6">
                     <section>
-                      <h1 className="font-display text-2xl font-bold tracking-tight text-primary sm:text-3xl">
+                      <h1 className="db-title">
                         Team &amp; Project Overview
                       </h1>
                       <p className="mt-1.5 text-sm text-muted">
-                        Your registered team members and project details synced
-                        from the MST Startup Builder database.
+                        Your team members and registered project.
                       </p>
                     </section>
 
                     {teamRefreshError && (
                       <p
-                        className="rounded-xl border border-rose-soft/60 bg-rose-soft/15 px-4 py-3 text-xs text-error"
+                        className="rounded-[12px] border border-rose-soft/60 bg-rose-soft/15 px-4 py-3 text-xs text-error"
                         role="alert"
                       >
                         {teamRefreshError}
@@ -2671,17 +2665,17 @@ export default function BuilderPortalPage() {
 
                     <div className="grid items-start gap-6 lg:grid-cols-12">
                       {/* Team Details */}
-                      <section className="rounded-[20px] border border-border bg-surface p-5 sm:p-6 lg:col-span-5">
+                      <section className="rounded-[12px] border border-border bg-surface p-5 sm:p-6 lg:col-span-5">
                         <div className="flex items-center justify-between gap-3">
-                          <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
-                            TEAM DETAILS
+                          <span className="db-eyebrow">
+                            Team
                           </span>
                           {!isTeamMember &&
                             (!editingTeam ? (
                               <button
                                 type="button"
                                 onClick={openTeamEditor}
-                                className="inline-flex items-center rounded-full border border-border bg-neutral px-3 py-1 text-[11px] font-semibold text-primary transition-colors hover:border-primary"
+                                className="inline-flex items-center rounded-full border border-border bg-neutral px-3 py-1 text-[11px] font-semibold text-primary transition-colors hover:border-primary pointer-coarse:min-h-11"
                               >
                                 Edit team
                               </button>
@@ -2706,7 +2700,7 @@ export default function BuilderPortalPage() {
                           >
                             {teamEditError && (
                               <p
-                                className="rounded-lg border border-rose-soft/60 bg-rose-soft/15 p-2.5 text-xs text-error"
+                                className="rounded-md border border-rose-soft/60 bg-rose-soft/15 p-2.5 text-xs text-error"
                                 role="alert"
                               >
                                 {teamEditError}
@@ -2726,7 +2720,7 @@ export default function BuilderPortalPage() {
                                 value={editTeamName}
                                 onChange={(e) => setEditTeamName(e.target.value)}
                                 placeholder="Team Rocket"
-                                className="mt-1 h-10 w-full rounded-lg border border-border bg-neutral px-3 text-sm text-primary focus:border-primary focus:outline-none"
+                                className="db-input mt-1 w-full"
                               />
                             </div>
 
@@ -2766,7 +2760,7 @@ export default function BuilderPortalPage() {
                                         );
                                       }}
                                       placeholder={`Member ${idx + 1} name`}
-                                      className="h-10 flex-1 rounded-lg border border-border bg-neutral px-3 text-sm text-primary focus:border-primary focus:outline-none"
+                                      className="db-input flex-1"
                                     />
                                     <button
                                       type="button"
@@ -2777,7 +2771,7 @@ export default function BuilderPortalPage() {
                                             : [""],
                                         )
                                       }
-                                      className="inline-flex h-10 items-center rounded-lg border border-border bg-neutral px-3 text-xs font-semibold text-muted hover:border-primary hover:text-primary"
+                                      className="inline-flex h-10 items-center rounded-md border border-border bg-neutral px-3 text-xs font-semibold text-muted hover:border-primary hover:text-primary"
                                       aria-label={`Remove member ${idx + 1}`}
                                     >
                                       Remove
@@ -2791,7 +2785,7 @@ export default function BuilderPortalPage() {
                               <button
                                 type="submit"
                                 disabled={teamEditSaving}
-                                className="inline-flex min-h-10 items-center rounded-full bg-primary px-5 text-xs font-semibold text-white transition-colors hover:bg-primary/90 disabled:opacity-60"
+                                className="db-btn db-btn-primary"
                               >
                                 {teamEditSaving ? "Saving…" : "Save team →"}
                               </button>
@@ -2872,15 +2866,15 @@ export default function BuilderPortalPage() {
                       </section>
 
                       {/* Project Details */}
-                      <section className="rounded-[20px] border border-border bg-surface p-5 sm:p-6 lg:col-span-7">
+                      <section className="rounded-[12px] border border-border bg-surface p-5 sm:p-6 lg:col-span-7">
                         <div className="flex items-center justify-between gap-3">
-                          <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
-                            PROJECT DETAILS
+                          <span className="db-eyebrow">
+                            Project
                           </span>
                           <span className="rounded-full bg-neutral px-2.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
                             {project.certified
                               ? "Certified"
-                              : `${vm.completedCount}/${vm.totalCount} Levels`}
+                              : `${vm.doneCount}/${vm.mergedLevels.length} Levels`}
                           </span>
                         </div>
 
@@ -2996,6 +2990,7 @@ export default function BuilderPortalPage() {
                       </section>
                     </div>
 
+                    {!needsTeam && (
                     <TeamInviteSection
                       project={displayProject}
                       teamMembership={teamMembership}
@@ -3010,6 +3005,7 @@ export default function BuilderPortalPage() {
                       }}
                       showToast={showToast}
                     />
+                    )}
                   </div>
                 )}
 
@@ -3017,7 +3013,7 @@ export default function BuilderPortalPage() {
                 {activeTab === "journey" && (
                   <div className="space-y-6">
                     <section>
-                      <h1 className="font-display text-2xl font-bold tracking-tight text-primary sm:text-3xl">
+                      <h1 className="db-title">
                         Your startup progression
                       </h1>
                       <p className="mt-1.5 text-sm text-muted">
@@ -3026,10 +3022,10 @@ export default function BuilderPortalPage() {
                       </p>
                     </section>
 
-                    <section className="rounded-[20px] border border-border bg-surface p-5">
+                    <section className="rounded-[12px] border border-border bg-surface p-5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
-                          SEVEN OCEANS OVERVIEW
+                        <span className="db-eyebrow">
+                          Seven oceans
                         </span>
                         <span className="font-mono text-xs text-primary tabular-nums">
                           {vm.unlockedCount} of 7 unlocked
@@ -3081,7 +3077,7 @@ export default function BuilderPortalPage() {
 
                             <article
                               className={cn(
-                                "rounded-[20px] border p-5 transition-colors",
+                                "rounded-[12px] border p-5 transition-colors",
                                 isCurrent
                                   ? "border-primary bg-surface"
                                   : isLocked
@@ -3099,12 +3095,12 @@ export default function BuilderPortalPage() {
                             >
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex flex-wrap items-center gap-2.5">
-                                  <h2 className="font-display text-lg font-bold text-primary">
+                                  <h2 className="text-base font-semibold text-primary">
                                     {lvl.ocean} · {lvl.name}
                                   </h2>
                                   <StatusChip status={lvl.status} />
                                   {lvl.rewarded && (
-                                    <span className="rounded-lg border border-mint-soft/60 bg-mint-soft/15 px-2 py-0.5 font-mono text-[11px] font-medium text-success">
+                                    <span className="rounded-md border border-mint-soft/60 bg-mint-soft/15 px-2 py-0.5 font-mono text-[11px] font-medium text-success">
                                       Rewarded
                                     </span>
                                   )}
@@ -3126,7 +3122,7 @@ export default function BuilderPortalPage() {
                                     onClick={() =>
                                       router.push(ROUTES.globe(lvl.index))
                                     }
-                                    className="inline-flex min-h-10 items-center rounded-full bg-primary px-4 text-xs font-semibold text-white"
+                                    className="db-btn db-btn-primary"
                                   >
                                     Open in 3D globe →
                                   </button>
@@ -3142,109 +3138,41 @@ export default function BuilderPortalPage() {
 
                 {/* TAB 6: REWARDS */}
                 {activeTab === "traction" && (
-                  <div className="space-y-6">
-                    <section>
-                      <h1 className="font-display text-2xl font-bold tracking-tight text-primary sm:text-3xl">
-                        Rewards
-                      </h1>
-                      <p className="mt-1.5 text-sm text-muted">
-                        Live milestone rewards and program status synced from
-                        your MST Startup Builder database record.
-                      </p>
-                    </section>
+                  <RewardsSection
+                    vm={vm}
+                    project={project}
+                    onRefresh={refreshTeamAndProject}
+                    error={teamRefreshError}
+                  />
+                )}
 
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                      <StatTile
-                        label="LEVELS APPROVED"
-                        value={`${vm.doneCount} / 7`}
-                        sub="Verified by MST admin"
-                      />
-                      <StatTile
-                        label="BADGES EARNED"
-                        value={String((project.badges || []).length)}
-                        sub={
-                          project.certified
-                            ? "Certified Pioneer"
-                            : "Progressive badges"
-                        }
-                      />
-                      <StatTile
-                        label="REWARDS ISSUED"
-                        value={String(vm.rewardedCount)}
-                        sub="Approved level rewards"
-                      />
-                      <StatTile
-                        label="MST TESTNET"
-                        value={
-                          project.deployedOnMstTestnet ? "Deployed" : "Pending"
-                        }
-                        sub={maskWalletOrId(project.mstTestnetContractAddress)}
-                      />
-                    </div>
-
-                    <section className="rounded-[20px] border border-border bg-surface p-5 sm:p-6">
-                      <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
-                        PER-LEVEL REVIEW &amp; REWARD LEDGER
-                      </span>
-                      <div className="mt-4 divide-y divide-border">
-                        {vm.mergedLevels.map((lvl) => (
-                          <div
-                            key={lvl.levelId}
-                            className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0 text-xs"
-                          >
-                            <div>
-                              <span className="font-mono font-semibold text-muted">
-                                0{lvl.levelId}{" "}
-                              </span>
-                              <span className="font-semibold text-primary">
-                                {lvl.ocean} · {lvl.name}
-                              </span>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <StatusChip status={lvl.status} />
-                              <span className="font-mono text-muted">
-                                {lvl.rewarded
-                                  ? `Rewarded ${lvl.rewardedAt ? formatApiDate(lvl.rewardedAt) : ""}`
-                                  : "Not rewarded"}
-                              </span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </section>
-                  </div>
+                {/* TAB 7: STARTUP BUILDERS */}
+                {activeTab === "builders" && (
+                  <BuildersSection
+                    ownName={displayProject.projectName}
+                    onSessionExpired={expireSession}
+                  />
                 )}
               </div>
             )}
           </main>
+          </div>
         </>
       )}
 
-      {/* Polite Toast */}
-      <div
-        aria-live="polite"
-        className="pointer-events-none fixed right-4 bottom-4 z-50"
-      >
-        {toastMsg && (
-          <div className="rounded-full border border-primary/20 bg-primary px-4 py-2.5 text-xs font-medium text-white">
-            {toastMsg}
-          </div>
-        )}
-      </div>
+      <Toaster toasts={toasts} onDismiss={dismiss} />
     </div>
   );
 }
 
 function StatTile({ label, value, sub }) {
   return (
-    <div className="flex flex-col justify-between rounded-[20px] border border-border bg-surface p-5">
-      <span className="font-mono text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
-        {label}
-      </span>
-      <div className="mt-2 font-mono text-3xl font-bold text-primary tabular-nums">
+    <div>
+      <span className="text-[13px] text-muted">{label}</span>
+      <span className="mt-1 text-2xl font-semibold text-primary tabular-nums">
         {value}
-      </div>
-      <span className="mt-1 text-xs text-muted">{sub}</span>
+      </span>
+      <span className="mt-0.5 text-xs text-muted">{sub}</span>
     </div>
   );
 }
@@ -3254,7 +3182,7 @@ function StatusChip({ status }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-lg border px-2 py-0.5 font-mono text-[11px] font-medium whitespace-nowrap",
+        "inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap",
         meta.classes,
       )}
     >
@@ -3306,14 +3234,14 @@ function DashboardSkeleton() {
   return (
     <div className="space-y-6" aria-busy="true" aria-label="Loading dashboard">
       <div className="space-y-2">
-        <div className="h-8 w-64 rounded-lg bg-tertiary" />
-        <div className="h-4 w-96 max-w-full rounded-lg bg-tertiary" />
+        <div className="h-8 w-64 rounded-md bg-tertiary" />
+        <div className="h-4 w-96 max-w-full rounded-md bg-tertiary" />
       </div>
       <div className="grid gap-4 lg:grid-cols-12">
-        <div className="h-52 rounded-[20px] bg-tertiary lg:col-span-7" />
+        <div className="h-52 rounded-[12px] bg-tertiary lg:col-span-7" />
         <div className="grid gap-4 lg:col-span-5">
-          <div className="h-24 rounded-[20px] bg-tertiary" />
-          <div className="h-24 rounded-[20px] bg-tertiary" />
+          <div className="h-24 rounded-[12px] bg-tertiary" />
+          <div className="h-24 rounded-[12px] bg-tertiary" />
         </div>
       </div>
     </div>

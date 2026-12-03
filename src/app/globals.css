@@ -1342,3 +1342,97 @@
     }
   }
 }
+
+/* ── Toasts (public site and dashboard) ── */
+.toaster {
+  position: fixed;
+  right: 20px;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(380px, calc(100vw - 40px));
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 12px 12px 14px;
+  border: 1px solid #e5e7eb;
+  border-left: 3px solid #047857;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #111111;
+  font-size: 13.5px;
+  line-height: 1.45;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.16);
+  pointer-events: auto;
+}
+
+.toast-error { border-left-color: #b91c1c; }
+.toast-info { border-left-color: #0016cb; }
+
+.toast-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: #047857;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.toast-error .toast-icon { background: #b91c1c; }
+.toast-info .toast-icon { background: #0016cb; }
+.toast-message { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast-close { flex-shrink: 0; width: 22px; height: 22px; border-radius: 6px; color: #6b7280; font-size: 18px; line-height: 1; cursor: pointer; }
+.toast-close:hover { background: #f1f2f5; color: #111111; }
+
+/* Phones: keep the 7-ocean header on one row. */
+@media (max-width: 479px) {
+  .world-header .hero-brand-text {
+    display: none;
+  }
+
+  .world-header-actions {
+    gap: 6px;
+  }
+
+  .world-header .btn-hero-rect {
+    padding: 0 12px;
+    font-size: 11px;
+  }
+}
+
+/* Ocean view on phones: keep the heading clear of the milestone buoys. */
+.sea-intro {
+  z-index: 12;
+}
+
+/* The milestone console opens over the heading. */
+.sea-glass-console {
+  z-index: 20;
+}
+
+@media (max-width: 759px) {
+  .sea-intro {
+    gap: 6px;
+  }
+
+  .sea-intro-sub {
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 759px) and (max-height: 700px) {
+  .sea-intro-sub {
+    display: none;
+  }
+}

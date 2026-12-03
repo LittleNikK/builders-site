@@ -18,4 +18,4 @@ export function saveProjectSetup(input: {
   projectDescription?: string;
   category?: string;
 }): Promise<{ project?: unknown }>;
-
+export function logoutFounder(): void;

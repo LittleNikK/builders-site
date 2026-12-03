@@ -1,0 +1,396 @@
+/* Builder dashboard. In the components layer so Tailwind utilities still win. */
+@layer components {
+  .db-shell {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 0 16px;
+  }
+
+  @media (min-width: 640px) {
+    .db-shell {
+      padding: 0 24px;
+    }
+  }
+
+  .db-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 40px;
+  }
+
+  .db-side {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    margin: 0 -16px;
+    padding: 0 16px;
+    background: #ffffff;
+    border-bottom: 1px solid #e5e7eb;
+  }
+
+  .db-side-head,
+  .db-side-foot {
+    display: none;
+  }
+
+  .db-nav {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .db-nav button {
+    flex-shrink: 0;
+    min-height: 46px;
+    padding: 0 12px;
+    border-bottom: 2px solid transparent;
+    font-size: 14px;
+    font-weight: 500;
+    color: #55585f;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .db-nav button:hover {
+    color: #111111;
+  }
+
+  .db-nav button[aria-selected="true"] {
+    border-bottom-color: #0016cb;
+    color: #111111;
+    font-weight: 600;
+  }
+
+  .db-main {
+    min-width: 0;
+    padding: 28px 0 64px;
+  }
+
+  @media (min-width: 1024px) {
+    .db-layout.has-nav {
+      grid-template-columns: 216px minmax(0, 1fr);
+    }
+
+    .db-side {
+      align-self: start;
+      margin: 0;
+      padding: 28px 0;
+      background: transparent;
+      border-bottom: 0;
+    }
+
+    .db-side-head,
+    .db-side-foot {
+      display: block;
+    }
+
+    .db-side-head {
+      padding: 0 12px 16px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid #e5e7eb;
+    }
+
+    .db-side-foot {
+      padding-top: 12px;
+      margin-top: 12px;
+      border-top: 1px solid #e5e7eb;
+    }
+
+    .db-nav {
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .db-nav button {
+      min-height: 38px;
+      border: 0;
+      border-radius: 8px;
+      text-align: left;
+    }
+
+    .db-nav button:hover {
+      background: #f1f2f5;
+    }
+
+    .db-nav button[aria-selected="true"] {
+      background: #eef1fd;
+      color: #0016cb;
+    }
+  }
+
+  .db-title {
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+    color: #111111;
+  }
+
+  .db-eyebrow {
+    display: inline-block;
+    font-size: 14px;
+    font-weight: 600;
+    color: #111111;
+  }
+
+  .db-input,
+  .db-textarea {
+    width: 100%;
+    border: 1px solid #d5d8de;
+    border-radius: 8px;
+    background: #ffffff;
+    padding: 0 12px;
+    font-size: 14px;
+    color: #111111;
+  }
+
+  .db-input {
+    height: 42px;
+  }
+
+  .db-textarea {
+    padding: 10px 12px;
+    line-height: 1.55;
+    resize: vertical;
+  }
+
+  .db-input:focus,
+  .db-textarea:focus {
+    outline: 2px solid #0016cb;
+    outline-offset: -1px;
+    border-color: transparent;
+  }
+
+  .db-input:disabled,
+  .db-textarea:disabled {
+    background: #f4f5f7;
+    color: #6b6f76;
+  }
+
+  .db-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 38px;
+    white-space: nowrap;
+    padding: 0 14px;
+    border: 1px solid #d5d8de;
+    border-radius: 8px;
+    background: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    color: #111111;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .db-btn:hover {
+    border-color: #111111;
+  }
+
+  .db-btn:focus-visible {
+    outline: 2px solid #0016cb;
+    outline-offset: 2px;
+  }
+
+  .db-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  .db-btn-primary {
+    border-color: #111111;
+    background: #111111;
+    color: #ffffff;
+  }
+
+  .db-btn-primary:hover {
+    border-color: #0016cb;
+    background: #0016cb;
+  }
+
+  .db-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    overflow: hidden;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    background: #ffffff;
+  }
+
+  /* Hairline between cells that also works when they wrap. */
+  .db-stats > div {
+    display: flex;
+    flex-direction: column;
+    padding: 16px 20px;
+    box-shadow: 0 0 0 1px #e5e7eb;
+  }
+
+  .db-card {
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    background: #ffffff;
+    padding: 4px 20px;
+  }
+
+  .db-card-title {
+    padding: 14px 0 6px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .db-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 12px 0;
+    border-top: 1px solid #eef0f3;
+    font-size: 13.5px;
+  }
+
+  .db-empty {
+    padding: 12px 0 16px;
+    font-size: 13.5px;
+    color: #55585f;
+  }
+
+  .db-alert {
+    padding: 12px 14px;
+    border: 1px solid #f1c4c4;
+    border-radius: 8px;
+    background: #fdf3f3;
+    font-size: 13px;
+    color: #b91c1c;
+  }
+
+  .db-state {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #6b7280;
+  }
+
+  .db-state.is-issued {
+    color: #047857;
+  }
+
+  .db-state.is-due,
+  .db-state.is-review {
+    color: #a16207;
+  }
+
+  .db-state.is-open {
+    color: #0016cb;
+  }
+
+  .db-rank {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 0;
+    border-bottom: 1px solid #eef0f3;
+    font-size: 14px;
+  }
+
+  .db-rank:last-child {
+    border-bottom: 0;
+  }
+
+  .db-rank.is-own {
+    margin: 0 -20px;
+    padding-inline: 20px;
+    background: #f4f6fe;
+  }
+
+  .db-place {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: #f1f2f5;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .db-place.is-top {
+    background: #111111;
+    color: #ffffff;
+  }
+
+  .db-you {
+    margin-left: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #0016cb;
+  }
+
+  .db-rank-stats {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 639px) {
+    .db-side {
+      margin: 0 -16px;
+    }
+  }
+
+  @media (min-width: 640px) and (max-width: 1023px) {
+    .db-side {
+      margin: 0 -24px;
+      padding: 0 24px;
+    }
+  }
+
+  /* Touch devices: comfortable 44px targets and no iOS zoom-on-focus. */
+  @media (pointer: coarse) {
+    .db-btn {
+      min-height: 44px;
+    }
+
+    .db-input {
+      height: 46px;
+    }
+
+    .db-nav button {
+      min-height: 48px;
+    }
+  }
+
+  /* 16px stops iOS zooming into a focused field (phones and tablets). */
+  @media (pointer: coarse) {
+    .db-input,
+    .db-textarea {
+      font-size: 16px;
+    }
+  }
+
+  @media (max-width: 639px) {
+    .db-title {
+      font-size: 22px;
+    }
+
+    .db-stats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .db-rank {
+      grid-template-columns: 32px minmax(0, 1fr);
+    }
+
+    .db-rank-stats {
+      grid-column: 2;
+      flex-direction: row;
+      align-items: baseline;
+      gap: 12px;
+    }
+  }
+}

@@ -7,18 +7,10 @@ import type {
   MstSiteData,
   PublicPageView,
 } from "@/features/site/types";
+import { toCollegeEvents } from "@/features/events/events";
 import { cn } from "@/lib/cn";
-
-function formatEventDate(iso: string) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "2-digit",
-    year: "numeric",
-  });
-}
+import { EventDetail, EventList } from "./CollegeEvents";
+import { ProjectDetail, ProjectList } from "./ProjectsDirectory";
 
 export interface SubpagesProps {
   page: PublicPageView;
@@ -26,7 +18,7 @@ export interface SubpagesProps {
   eventFilter: string;
   onEventFilter: (f: string) => void;
   cmsEvents: CmsEvent[];
-  activeEvent: CmsEvent | null;
+  eventSlug: string;
   eventsLoading: boolean;
   eventsError: string | null;
   onRetryEvents: () => void;
@@ -47,8 +39,6 @@ export interface SubpagesProps {
   onToggleSubmitProject: () => void;
   projNameInput: string;
   onProjNameInput: (v: string) => void;
-  projRepoInput: string;
-  onProjRepoInput: (v: string) => void;
   projDescInput: string;
   onProjDescInput: (v: string) => void;
   onSubmitNewProject: () => void;
@@ -73,7 +63,7 @@ export function Subpages({
   eventFilter,
   onEventFilter,
   cmsEvents,
-  activeEvent,
+  eventSlug,
   eventsLoading,
   eventsError,
   onRetryEvents,
@@ -94,8 +84,6 @@ export function Subpages({
   onToggleSubmitProject,
   projNameInput,
   onProjNameInput,
-  projRepoInput,
-  onProjRepoInput,
   projDescInput,
   onProjDescInput,
   onSubmitNewProject,
@@ -113,1023 +101,99 @@ export function Subpages({
   onNavigate,
   onToast,
 }: SubpagesProps) {
-  const eventTags = Array.from(
-    new Set(cmsEvents.map((ev) => ev.tag).filter(Boolean)),
-  );
-  const hasUpcoming = cmsEvents.some(
-    (ev) => ev.phase?.toLowerCase() === "upcoming",
-  );
-  const hasPast = cmsEvents.some((ev) => ev.phase?.toLowerCase() === "past");
-  const eventFilters = [
-    "All",
-    ...eventTags,
-    ...(hasUpcoming ? ["Upcoming"] : []),
-    ...(hasPast ? ["Past"] : []),
-  ];
+  const collegeEvents = toCollegeEvents(cmsEvents);
 
-  const filteredEvents = cmsEvents.filter((ev) => {
-    if (eventFilter === "All") return true;
-    if (eventFilter === "Upcoming") {
-      return ev.phase?.toLowerCase() === "upcoming";
-    }
-    if (eventFilter === "Past") {
-      return ev.phase?.toLowerCase() === "past";
-    }
-    return ev.tag === eventFilter;
-  });
-
-  if (page === "events") {
-    return (
-      <section className="site-section">
-        <div className="section-head">
-          <div>
-            <span className="section-kicker">Events &amp; CampusVerse</span>
-            <h1 className="section-title">MST Blockchain Events</h1>
-            <p className="section-sub">
-              Campus initiatives, academic partnerships, workshops, and
-              buildathons across the MST ecosystem.
-            </p>
-          </div>
-        </div>
-
-        {eventFilters.length > 1 && (
-          <div className="filter-bar">
-            {eventFilters.map((lbl) => (
-              <button
-                key={lbl}
-                type="button"
-                onClick={() => onEventFilter(lbl)}
-                className={cn(
-                  "filter-pill",
-                  eventFilter === lbl && "is-active",
-                )}
-              >
-                {lbl}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {eventsLoading ? (
-          <div className="glass-panel">
-            <p style={{ fontSize: "14px", color: "#4B5563" }}>
-              Loading events from CMS…
-            </p>
-          </div>
-        ) : eventsError ? (
-          <div className="glass-panel" style={{ gap: "12px" }}>
-            <h2 style={{ fontSize: "19px", fontWeight: 600, color: "#111111" }}>
-              Could not load events
-            </h2>
-            <p style={{ fontSize: "14px", color: "#B91C1C" }}>{eventsError}</p>
-            <button
-              type="button"
-              onClick={onRetryEvents}
-              className="btn-site-ghost"
-              style={{ alignSelf: "flex-start" }}
-            >
-              Retry
-            </button>
-          </div>
-        ) : filteredEvents.length === 0 ? (
-          <div className="glass-panel">
-            <p style={{ fontSize: "14px", color: "#4B5563" }}>
-              No events found for &ldquo;{eventFilter}&rdquo;.
-            </p>
-          </div>
-        ) : (
-          <div className="grid-3">
-            {filteredEvents.map((ev) => {
-              const formattedDate = formatEventDate(ev.eventDate);
-              const isPast = ev.phase?.toLowerCase() === "past";
-              const titleText = ev.subHeading || ev.heading;
-
-              return (
-                <div
-                  key={ev.id}
-                  className="glass-panel glass-panel-hover"
-                  onClick={() => onOpenEvent(ev.id)}
-                  style={{
-                    cursor: "pointer",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "12px",
-                  }}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") onOpenEvent(ev.id);
-                  }}
-                >
-                  {ev.cardImage && (
-                    <div
-                      style={{
-                        width: "100%",
-                        aspectRatio: "16 / 10",
-                        borderRadius: "14px",
-                        overflow: "hidden",
-                        background: "#F3F4F6",
-                      }}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={ev.cardImage}
-                        alt={titleText}
-                        style={{
-                          width: "100%",
-                          height: "100%",
-                          objectFit: "cover",
-                          display: "block",
-                        }}
-                      />
-                    </div>
-                  )}
-
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: "8px",
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    {ev.tag ? (
-                      <span className="pill-tag pill-tag-blue">{ev.tag}</span>
-                    ) : (
-                      <span />
-                    )}
-                    {ev.phase && (
-                      <span
-                        className={cn(
-                          "pill-tag",
-                          !isPast && "pill-tag-green",
-                        )}
-                      >
-                        {isPast ? "Past" : ev.phase}
-                      </span>
-                    )}
-                  </div>
-
-                  <div>
-                    {ev.subHeading && ev.heading && (
-                      <span
-                        style={{
-                          display: "block",
-                          fontFamily: "var(--font-mono)",
-                          fontSize: "11px",
-                          fontWeight: 600,
-                          color: "#0016CB",
-                          textTransform: "uppercase",
-                          letterSpacing: "0.06em",
-                          marginBottom: "4px",
-                        }}
-                      >
-                        {ev.heading}
-                      </span>
-                    )}
-                    <h2
-                      style={{
-                        fontSize: "18px",
-                        fontWeight: 700,
-                        lineHeight: 1.3,
-                        color: "#111111",
-                        margin: 0,
-                      }}
-                    >
-                      {titleText}
-                    </h2>
-                  </div>
-
-                  {ev.description && (
-                    <p
-                      style={{
-                        fontSize: "13.5px",
-                        lineHeight: 1.5,
-                        color: "#4B5563",
-                        margin: 0,
-                        display: "-webkit-box",
-                        WebkitLineClamp: 3,
-                        WebkitBoxOrient: "vertical",
-                        overflow: "hidden",
-                      }}
-                    >
-                      {ev.description}
-                    </p>
-                  )}
-
-                  <div
-                    style={{
-                      marginTop: "auto",
-                      paddingTop: "10px",
-                      borderTop: "1px solid #F1F5F9",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: "8px",
-                      fontSize: "12px",
-                      color: "#6B7280",
-                    }}
-                  >
-                    <span>
-                      {[formattedDate, ev.venue].filter(Boolean).join(" · ")}
-                    </span>
-                    <span style={{ color: "#0016CB", fontWeight: 600 }}>
-                      Open →
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-    );
-  }
-
-  if (page === "event-detail") {
-    if (!activeEvent) {
-      return (
-        <section className="site-section">
-          <button
-            type="button"
-            onClick={() => onNavigate("events")}
-            className="btn-site-ghost"
-            style={{ marginBottom: "24px" }}
-          >
-            ← All Events
-          </button>
-          <div className="glass-panel">
-            <p style={{ fontSize: "14px", color: "#4B5563" }}>
-              {eventsLoading
-                ? "Loading event details…"
-                : "Select an event from the Events page."}
-            </p>
-          </div>
-        </section>
-      );
-    }
-
-    const formattedDate = formatEventDate(activeEvent.eventDate);
-    const isPast = activeEvent.phase?.toLowerCase() === "past";
-    const actionHref = activeEvent.ctaLink || activeEvent.bookingLink;
-    const actionLabel = activeEvent.ctaLabel || "Register / Learn More ↗";
-    const galleryImages = Array.isArray(activeEvent.media)
-      ? activeEvent.media.filter((m) => m?.url)
-      : [];
-
-    return (
-      <section className="site-section">
-        <button
-          type="button"
-          onClick={() => onNavigate("events")}
-          className="btn-site-ghost"
-          style={{ marginBottom: "24px" }}
-        >
-          ← All Events
-        </button>
-
-        <div
-          className="glass-panel"
-          style={{ gap: "16px", marginBottom: "24px" }}
-        >
-          <div
-            className="flex-between"
-            style={{ flexWrap: "wrap", gap: "10px" }}
-          >
-            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-              {activeEvent.tag && (
-                <span className="pill-tag pill-tag-blue">
-                  {activeEvent.tag}
-                </span>
-              )}
-              {activeEvent.phase && (
-                <span
-                  className={cn("pill-tag", !isPast && "pill-tag-green")}
-                >
-                  {isPast ? "Past Event" : activeEvent.phase}
-                </span>
-              )}
-            </div>
-            {(formattedDate || activeEvent.venue) && (
-              <span style={{ fontSize: "13px", color: "#4B5563" }}>
-                {[formattedDate, activeEvent.venue]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-            )}
-          </div>
-
-          <div>
-            {activeEvent.heading && activeEvent.subHeading && (
-              <span
-                style={{
-                  display: "block",
-                  fontFamily: "var(--font-mono)",
-                  fontSize: "12px",
-                  fontWeight: 600,
-                  color: "#0016CB",
-                  textTransform: "uppercase",
-                  letterSpacing: "0.08em",
-                  marginBottom: "6px",
-                }}
-              >
-                {activeEvent.heading}
-              </span>
-            )}
-            <h1 className="section-title" style={{ marginBottom: "8px" }}>
-              {activeEvent.subHeading || activeEvent.heading}
-            </h1>
-            {activeEvent.description && (
-              <p className="section-sub" style={{ marginTop: 0 }}>
-                {activeEvent.description}
-              </p>
-            )}
-          </div>
-
-          {actionHref && (
-            <div>
-              <a
-                href={actionHref}
-                target="_blank"
-                rel="noreferrer"
-                className="btn-site-primary"
-              >
-                {actionLabel}
-              </a>
-            </div>
-          )}
-        </div>
-
-        {Array.isArray(activeEvent.keyTopics) &&
-          activeEvent.keyTopics.length > 0 && (
-            <div className="grid-2" style={{ marginBottom: "24px" }}>
-              {activeEvent.keyTopics.map((topic, idx) => (
-                <div
-                  key={`${topic.heading}-${idx}`}
-                  className="glass-panel"
-                  style={{ gap: "8px" }}
-                >
-                  <span className="section-kicker">{topic.heading}</span>
-                  <p
-                    style={{
-                      fontSize: "14px",
-                      lineHeight: 1.6,
-                      color: "#374151",
-                      margin: 0,
-                    }}
-                  >
-                    {topic.description}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-
-        {galleryImages.length > 0 && (
-          <div className="glass-panel" style={{ gap: "14px" }}>
-            <span className="section-kicker">Event Highlights</span>
-            <div className="grid-3">
-              {galleryImages.map((item, idx) => (
-                <div
-                  key={`${item.url}-${idx}`}
-                  style={{
-                    width: "100%",
-                    aspectRatio: "16 / 10",
-                    borderRadius: "14px",
-                    overflow: "hidden",
-                    background: "#F3F4F6",
-                  }}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={item.url}
-                    alt={`${activeEvent.heading} highlight ${idx + 1}`}
-                    style={{
-                      width: "100%",
-                      height: "100%",
-                      objectFit: "cover",
-                      display: "block",
-                    }}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </section>
+  if (page === "events" || page === "event-detail") {
+    const event =
+      page === "event-detail"
+        ? collegeEvents.find((e) => e.slug === eventSlug)
+        : undefined;
+    return event ? (
+      <EventDetail
+        key={event.slug}
+        event={event}
+        onBack={() => onNavigate("events")}
+      />
+    ) : (
+      <EventList
+        events={collegeEvents}
+        loading={eventsLoading}
+        error={eventsError}
+        onRetry={onRetryEvents}
+        filter={eventFilter}
+        onFilter={onEventFilter}
+        onOpen={onOpenEvent}
+      />
     );
   }
 
   if (page === "showcase") {
     return (
-      <section className="site-section">
-        <div className="section-head">
-          <div>
-            <span className="section-kicker">Projects Directory</span>
-            <h1 className="section-title">
-              See what&apos;s being built on MST
-            </h1>
-            <p className="section-sub">
-              Verified startups and hackathon winners progressing through the
-              Seven Oceans.
-            </p>
-          </div>
-          <div style={{ display: "flex", gap: "10px" }}>
-            <button
-              type="button"
-              onClick={onToggleSubmitProject}
-              className="btn-site-primary"
-            >
-              + Submit Project
-            </button>
-          </div>
-        </div>
-
+      <ProjectList
+        projects={filteredProjects}
+        filter={projectFilter}
+        onFilter={onProjectFilter}
+        onOpen={onOpenProject}
+        loading={projectsLoading}
+        error={projectsError}
+        authRequired={projectsAuthRequired}
+        onRetry={onRetryProjects}
+        onSignIn={onGoToDashboard}
+        action={
+          <button
+            type="button"
+            onClick={onToggleSubmitProject}
+            aria-expanded={submitProjectOpen}
+            className="btn-uc-dark"
+          >
+            {submitProjectOpen ? "Close" : "Edit my project"}
+          </button>
+        }
+      >
         {submitProjectOpen && (
-          <div className="glass-panel" style={{ marginBottom: "24px" }}>
-            <div className="flex-between">
-              <h3 style={{ fontSize: "18px", fontWeight: 600 }}>
-                Submit a Project to Showcase
-              </h3>
-              <button
-                type="button"
-                onClick={onToggleSubmitProject}
-                className="btn-site-ghost"
-              >
-                Close
-              </button>
-            </div>
-            <div className="grid-2">
-              <input
-                value={projNameInput}
-                onChange={(e) => onProjNameInput(e.target.value)}
-                placeholder="Project Name"
-                className="site-input"
-              />
-              <input
-                value={projRepoInput}
-                onChange={(e) => onProjRepoInput(e.target.value)}
-                placeholder="GitHub / Demo URL"
-                className="site-input"
-              />
-            </div>
+          <form
+            className="pr-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              onSubmitNewProject();
+            }}
+          >
+            <p>This updates the project registered to your account.</p>
+            <input
+              value={projNameInput}
+              onChange={(e) => onProjNameInput(e.target.value)}
+              placeholder="Project Name"
+              aria-label="Project name"
+              className="site-input"
+            />
             <textarea
               value={projDescInput}
               onChange={(e) => onProjDescInput(e.target.value)}
               placeholder="One-line problem & solution on MST Chain..."
+              aria-label="Project description"
               className="site-textarea"
             />
-            <button
-              type="button"
-              onClick={onSubmitNewProject}
-              className="btn-site-primary"
-              style={{ alignSelf: "flex-start", height: "40px" }}
-            >
-              Submit for Review →
+            <button type="submit" className="btn-uc-dark">
+              Save project
             </button>
-          </div>
+          </form>
         )}
-
-        <div className="filter-bar">
-          {["All", "Testnet", "Certified", "In Progress"].map((lbl) => (
-            <button
-              key={lbl}
-              type="button"
-              onClick={() => onProjectFilter(lbl)}
-              className={cn(
-                "filter-pill",
-                projectFilter === lbl && "is-active",
-              )}
-            >
-              {lbl}
-            </button>
-          ))}
-        </div>
-
-        {projectsLoading ? (
-          <div className="glass-panel">
-            <p style={{ fontSize: "14px", color: "#4B5563" }}>
-              Loading projects from MST database…
-            </p>
-          </div>
-        ) : projectsAuthRequired ? (
-          <div className="glass-panel" style={{ gap: "12px" }}>
-            <h2 style={{ fontSize: "19px", fontWeight: 600, color: "#111111" }}>
-              Sign in to view the Projects Directory
-            </h2>
-            <p style={{ fontSize: "14px", color: "#4B5563" }}>
-              The live Projects Directory requires an authenticated MST Builder
-              session. Sign in on the Builder Dashboard and return here to
-              browse all projects from the database.
-            </p>
-            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-              <button
-                type="button"
-                onClick={onGoToDashboard}
-                className="btn-site-primary"
-              >
-                Sign In on Builder Dashboard →
-              </button>
-              <button
-                type="button"
-                onClick={onRetryProjects}
-                className="btn-site-ghost"
-              >
-                Retry
-              </button>
-            </div>
-          </div>
-        ) : projectsError ? (
-          <div className="glass-panel" style={{ gap: "12px" }}>
-            <h2 style={{ fontSize: "19px", fontWeight: 600, color: "#111111" }}>
-              Could not load Projects Directory
-            </h2>
-            <p style={{ fontSize: "14px", color: "#B91C1C" }}>
-              {projectsError}
-            </p>
-            <button
-              type="button"
-              onClick={onRetryProjects}
-              className="btn-site-ghost"
-              style={{ alignSelf: "flex-start" }}
-            >
-              Retry
-            </button>
-          </div>
-        ) : filteredProjects.length === 0 ? (
-          <div className="glass-panel">
-            <p style={{ fontSize: "14px", color: "#4B5563" }}>
-              No projects found in the database for &ldquo;{projectFilter}&rdquo;.
-            </p>
-          </div>
-        ) : (
-          <div className="grid-2">
-            {filteredProjects.map((p) => {
-              const totalLevels = p.totalLevels || 7;
-              const progressPct = Math.max(
-                0,
-                Math.min(100, Math.round((p.levelsCompleted / totalLevels) * 100)),
-              );
-              const levelPill = p.currentLevel
-                ? `L${p.currentLevel.levelId} · ${p.currentLevel.name}`
-                : `${p.levelsCompleted}/${totalLevels} Levels`;
-
-              return (
-                <div
-                  key={p.id}
-                  className="glass-panel glass-panel-hover"
-                  onClick={() => onOpenProject(p.id)}
-                  style={{
-                    cursor: "pointer",
-                    display: "flex",
-                    flexDirection: "column",
-                    justifyContent: "space-between",
-                    gap: "12px",
-                  }}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") onOpenProject(p.id);
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "8px",
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: "8px",
-                        flexWrap: "wrap",
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "6px",
-                          flexWrap: "wrap",
-                        }}
-                      >
-                        {p.category && (
-                          <span className="pill-tag pill-tag-blue">
-                            {p.category}
-                          </span>
-                        )}
-                        {p.certified && (
-                          <span className="pill-tag pill-tag-green">
-                            Certified
-                          </span>
-                        )}
-                      </div>
-                      <span className="pill-tag">{levelPill}</span>
-                    </div>
-
-                    <div>
-                      <h2
-                        style={{
-                          fontSize: "20px",
-                          fontWeight: 700,
-                          color: "#111111",
-                          letterSpacing: "-0.015em",
-                          margin: 0,
-                        }}
-                      >
-                        {p.projectName}
-                      </h2>
-                      <div
-                        style={{
-                          fontSize: "12.5px",
-                          color: "#6B7280",
-                          marginTop: "3px",
-                        }}
-                      >
-                        {p.founderName}
-                        {p.teamName ? ` · Team ${p.teamName}` : ""}
-                      </div>
-                    </div>
-
-                    {p.projectDescription && (
-                      <p
-                        style={{
-                          fontSize: "13.5px",
-                          lineHeight: 1.5,
-                          color: "#4B5563",
-                          margin: 0,
-                          display: "-webkit-box",
-                          WebkitLineClamp: 2,
-                          WebkitBoxOrient: "vertical",
-                          overflow: "hidden",
-                        }}
-                      >
-                        {p.projectDescription}
-                      </p>
-                    )}
-                  </div>
-
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "8px",
-                      paddingTop: "10px",
-                      borderTop: "1px solid #F1F5F9",
-                    }}
-                  >
-                    <div
-                      style={{
-                        height: "5px",
-                        width: "100%",
-                        borderRadius: "999px",
-                        background: "#E5E7EB",
-                        overflow: "hidden",
-                      }}
-                    >
-                      <div
-                        style={{
-                          height: "100%",
-                          width: `${progressPct}%`,
-                          borderRadius: "999px",
-                          background: p.certified ? "#047857" : "#0016CB",
-                        }}
-                      />
-                    </div>
-
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        fontSize: "12px",
-                        color: "#6B7280",
-                      }}
-                    >
-                      <span style={{ fontFamily: "var(--font-mono)" }}>
-                        {p.levelsCompleted}/{totalLevels} Levels
-                        {p.deployedOnMstTestnet ? " · Testnet Live" : ""}
-                      </span>
-                      <span style={{ color: "#0016CB", fontWeight: 600 }}>
-                        View Details →
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+      </ProjectList>
     );
   }
 
   if (page === "project-detail") {
-    const backLabel =
-      projectReturnPage === "home"
-        ? "← Back to Home"
-        : "← Back to Projects Directory";
-
-    if (!activeProject) {
-      return (
-        <section className="site-section">
-          <button
-            type="button"
-            onClick={onBackFromProject}
-            className="btn-site-ghost"
-            style={{ marginBottom: "24px" }}
-          >
-            {backLabel}
-          </button>
-          <div className="glass-panel">
-            <p style={{ fontSize: "14px", color: "#4B5563" }}>
-              {projectsLoading
-                ? "Loading project details from MST database…"
-                : "Select a project from the Projects Directory."}
-            </p>
-          </div>
-        </section>
-      );
-    }
-
-    const totalLevels = activeProject.totalLevels || 7;
-    const progressPct = Math.max(
-      0,
-      Math.min(
-        100,
-        Math.round((activeProject.levelsCompleted / totalLevels) * 100),
-      ),
-    );
-    const detailLevelLabel = activeProject.currentLevel
-      ? `L${activeProject.currentLevel.levelId} · ${activeProject.currentLevel.name} (${activeProject.currentLevel.status})`
-      : `${activeProject.levelsCompleted}/${totalLevels} Levels`;
-
-    const hasLinks = Boolean(
-      activeProject.liveApplicationUrl ||
-        activeProject.githubRepoUrl ||
-        activeProject.demoVideoUrl,
-    );
-
     return (
-      <section className="site-section">
-        <button
-          type="button"
-          onClick={onBackFromProject}
-          className="btn-site-ghost"
-          style={{ marginBottom: "24px" }}
-        >
-          {backLabel}
-        </button>
-
-        <div className="glass-panel" style={{ marginBottom: "20px", gap: "16px" }}>
-          <div className="flex-between" style={{ flexWrap: "wrap", gap: "10px" }}>
-            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-              {activeProject.category && (
-                <span className="pill-tag pill-tag-blue">
-                  {activeProject.category}
-                </span>
-              )}
-              <span className="pill-tag">{detailLevelLabel}</span>
-              {activeProject.certified && (
-                <span className="pill-tag pill-tag-green">
-                  Certified MST Startup
-                </span>
-              )}
-              {activeProject.deployedOnMstTestnet && (
-                <span className="pill-tag pill-tag-green">
-                  MST Testnet Live
-                </span>
-              )}
-            </div>
-            <span style={{ fontSize: "13px", color: "#4B5563" }}>
-              Founder: <strong style={{ color: "#111111" }}>{activeProject.founderName}</strong>
-              {activeProject.teamName
-                ? ` · Team ${activeProject.teamName}`
-                : ""}
-              {activeProject.teamLeaderName &&
-              activeProject.teamLeaderName !== activeProject.founderName
-                ? ` · Lead: ${activeProject.teamLeaderName}`
-                : ""}
-            </span>
-          </div>
-
-          <div>
-            <h1 className="section-title" style={{ marginBottom: "6px" }}>
-              {activeProject.projectName}
-            </h1>
-            {activeProject.projectDescription && (
-              <p className="section-sub" style={{ marginTop: 0 }}>
-                {activeProject.projectDescription}
-              </p>
-            )}
-          </div>
-
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
-              gap: "12px",
-            }}
-          >
-            <div
-              style={{
-                padding: "14px 16px",
-                borderRadius: "14px",
-                background: "#F8FAFC",
-                border: "1px solid #E5E7EB",
-              }}
-            >
-              <div
-                style={{
-                  fontFamily: "var(--font-mono)",
-                  fontSize: "20px",
-                  fontWeight: 700,
-                  color: "#111111",
-                }}
-              >
-                {activeProject.levelsCompleted}/{totalLevels}
-              </div>
-              <div style={{ fontSize: "12px", color: "#6B7280", marginTop: "2px" }}>
-                Levels Completed ({progressPct}%)
-              </div>
-            </div>
-
-            {activeProject.currentLevel && (
-              <div
-                style={{
-                  padding: "14px 16px",
-                  borderRadius: "14px",
-                  background: "#F8FAFC",
-                  border: "1px solid #E5E7EB",
-                }}
-              >
-                <div
-                  style={{
-                    fontFamily: "var(--font-mono)",
-                    fontSize: "20px",
-                    fontWeight: 700,
-                    color: "#0016CB",
-                  }}
-                >
-                  Level {activeProject.currentLevel.levelId}
-                </div>
-                <div style={{ fontSize: "12px", color: "#6B7280", marginTop: "2px" }}>
-                  {activeProject.currentLevel.name} ·{" "}
-                  {activeProject.currentLevel.status}
-                </div>
-              </div>
-            )}
-
-            <div
-              style={{
-                padding: "14px 16px",
-                borderRadius: "14px",
-                background: "#F8FAFC",
-                border: "1px solid #E5E7EB",
-              }}
-            >
-              <div
-                style={{
-                  fontFamily: "var(--font-mono)",
-                  fontSize: "20px",
-                  fontWeight: 700,
-                  color: activeProject.deployedOnMstTestnet
-                    ? "#047857"
-                    : "#111111",
-                }}
-              >
-                {activeProject.deployedOnMstTestnet ? "Deployed" : "Pending"}
-              </div>
-              <div style={{ fontSize: "12px", color: "#6B7280", marginTop: "2px" }}>
-                MST Testnet Status
-              </div>
-            </div>
-
-            {activeProject.badges.length > 0 && (
-              <div
-                style={{
-                  padding: "14px 16px",
-                  borderRadius: "14px",
-                  background: "#F8FAFC",
-                  border: "1px solid #E5E7EB",
-                }}
-              >
-                <div
-                  style={{
-                    fontFamily: "var(--font-mono)",
-                    fontSize: "20px",
-                    fontWeight: 700,
-                    color: "#111111",
-                  }}
-                >
-                  {activeProject.badges.length}
-                </div>
-                <div style={{ fontSize: "12px", color: "#6B7280", marginTop: "2px" }}>
-                  Program Badges Earned
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {(activeProject.mstUsage ||
-          activeProject.mstTestnetContractAddress ||
-          hasLinks ||
-          activeProject.badges.length > 0) && (
-          <div className="glass-panel" style={{ gap: "14px" }}>
-            <span className="section-kicker">Project Details &amp; Links</span>
-
-            {activeProject.mstUsage && (
-              <p style={{ fontSize: "14px", color: "#374151", margin: 0 }}>
-                <strong style={{ color: "#111111" }}>MST Chain Usage:</strong>{" "}
-                {activeProject.mstUsage}
-              </p>
-            )}
-
-            {activeProject.mstTestnetContractAddress && (
-              <p
-                style={{
-                  fontSize: "13.5px",
-                  color: "#374151",
-                  margin: 0,
-                  wordBreak: "break-all",
-                }}
-              >
-                <strong style={{ color: "#111111" }}>Testnet Contract:</strong>{" "}
-                <span style={{ fontFamily: "var(--font-mono)", color: "#0016CB" }}>
-                  {activeProject.mstTestnetContractAddress}
-                </span>
-              </p>
-            )}
-
-            {activeProject.badges.length > 0 && (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: "8px",
-                }}
-              >
-                <strong style={{ fontSize: "13.5px", color: "#111111" }}>
-                  Badges:
-                </strong>
-                {activeProject.badges.map((badge) => (
-                  <span key={badge} className="pill-tag pill-tag-green">
-                    {badge}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {hasLinks && (
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: "10px",
-                  paddingTop: "4px",
-                }}
-              >
-                {activeProject.liveApplicationUrl && (
-                  <a
-                    href={activeProject.liveApplicationUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn-site-primary"
-                  >
-                    Live Application ↗
-                  </a>
-                )}
-                {activeProject.githubRepoUrl && (
-                  <a
-                    href={activeProject.githubRepoUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn-site-ghost"
-                  >
-                    GitHub Repository ↗
-                  </a>
-                )}
-                {activeProject.demoVideoUrl && (
-                  <a
-                    href={activeProject.demoVideoUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn-site-ghost"
-                  >
-                    Demo Video ↗
-                  </a>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </section>
+      <ProjectDetail
+        project={activeProject}
+        loading={projectsLoading}
+        backLabel={
+          projectReturnPage === "home"
+            ? "← Back to Home"
+            : "← Back to Projects Directory"
+        }
+        onBack={onBackFromProject}
+      />
     );
   }
 

@@ -183,7 +183,11 @@ export function selectSeaIntro(
     coords: so.coords,
     region: so.region,
     badge: so.badge,
-    titleSize: mobile ? "36px" : vw < 1180 ? "48px" : "64px",
+    titleSize: mobile
+      ? `${Math.round(Math.min(36, Math.max(28, vw * 0.09)))}px`
+      : vw < 1180
+        ? "48px"
+        : "64px",
   };
 }
 

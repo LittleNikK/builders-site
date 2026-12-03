@@ -17,6 +17,7 @@ export const DASHBOARD_TABS = [
   { id: "team", label: "View Team", short: "Team" },
   { id: "journey", label: "Startup Journey", short: "Journey" },
   { id: "traction", label: "Rewards", short: "Rewards" },
+  { id: "builders", label: "Startup Builders", short: "Builders" },
 ];
 
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
