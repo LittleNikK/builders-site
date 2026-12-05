@@ -605,11 +605,16 @@ export async function createWorld(
   }
 
   const buoyPos = (i: number, n: number) => {
-    const t = n > 1 ? i / (n - 1) : 0;
+    // Fan the buoys out left→right across the view (camera sits at x=0
+    // looking down -z) instead of lining them up along the view axis, where
+    // the far ones hid behind the near ones and their labels stacked.
+    // Alternate buoys are staggered back a little so labels never share a row.
+    const t = n > 1 ? i / (n - 1) : 0.5;
+    const spread = Math.min(20, 5 + n * 2.6);
     return new Vector3(
-      -1 + 11 * t + Math.sin(t * Math.PI) * 3,
+      -spread / 2 + spread * t,
       0,
-      -14 - 34 * t,
+      -13 - 12 * t - (i % 2 ? 6 : 0),
     );
   };
 

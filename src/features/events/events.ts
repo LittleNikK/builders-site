@@ -20,6 +20,9 @@ export interface CollegeEvent {
   description: string;
   topics: CollegeEventTopic[];
   link: { href: string; label: string } | null;
+  /** Registration fee; null = free. Read from the CMS fee/price fields. */
+  fee: number | null;
+  currency: string;
 }
 
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
@@ -37,6 +40,11 @@ function formatDate(iso: string, options: Intl.DateTimeFormatOptions): string {
     timeZone: "UTC",
   }).format(date);
 }
+
+const num = (v: unknown): number | null => {
+  const n = typeof v === "number" ? v : Number.parseFloat(str(v));
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
 
 function toEvent(raw: unknown): CollegeEvent | null {
   const e = record(raw);
@@ -86,6 +94,11 @@ function toEvent(raw: unknown): CollegeEvent | null {
     link: href.startsWith("https://")
       ? { href, label: str(e.ctaLabel) || "Register" }
       : null,
+    fee:
+      e.isPaid === false
+        ? null
+        : num(e.registrationFee ?? e.fee ?? e.price ?? e.ticketPrice),
+    currency: str(e.currency).toUpperCase() || "INR",
   };
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { LogoIcon } from "@/components/ui/Icons";
 import { cn } from "@/lib/cn";
 
 export interface PreloaderProps {
@@ -15,31 +16,7 @@ export function Preloader({ show, wiping, pct }: PreloaderProps) {
     <div className={cn("mst-preloader", wiping && "is-wiping")}>
       <div className="preloader-col-left">
         <div className="hero-brand">
-          <svg
-            width="32"
-            height="28"
-            viewBox="0 0 40 36"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            aria-hidden="true"
-          >
-            <path
-              d="M20 3L37 31L20 34L3 31L20 3Z"
-              stroke="#FFFFFF"
-              strokeWidth="2.6"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M20 10L30 27L20 29L10 27L20 10Z"
-              stroke="#FFFFFF"
-              strokeWidth="2.2"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M20 17L24.5 24.5L20 25.5L15.5 24.5L20 17Z"
-              fill="#FFFFFF"
-            />
-          </svg>
+          <LogoIcon width={36} height={32} style={{ color: "#FFFFFF" }} aria-hidden="true" />
           <span className="hero-brand-title">MST BUILD</span>
         </div>
         <div className="preloader-list">

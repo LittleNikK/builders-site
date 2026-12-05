@@ -19,6 +19,7 @@ const VIEWS: { page: PublicPageView; detail: PublicPageView; label: string }[] =
   [
     { page: "events", detail: "event-detail", label: "Events" },
     { page: "showcase", detail: "project-detail", label: "Projects" },
+    { page: "academy-plus", detail: "academy-plus-join", label: "Academy+" },
   ];
 
 export function SiteNavbar({

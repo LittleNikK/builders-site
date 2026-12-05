@@ -4,12 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogoIcon } from "@/components/ui/Icons";
 import { Toaster, useToasts } from "@/components/ui/Toaster";
-import {
-  JoinTeamCard,
-  TeamInviteSection,
-  clearTeamMembership,
-  getStoredTeamMembership,
-} from "./TeamInviteSection";
+import { JoinTeamCard, TeamInviteSection } from "./TeamInviteSection";
 import {
   DASHBOARD_TABS,
   EMAIL_REGEX,
@@ -17,7 +12,10 @@ import {
   buildPortalViewModel,
   formatApiDate,
   getAuthToken,
+  createProject,
   getCurrentProject,
+  listMyProjects,
+  setActiveProjectId,
   getProgramLevels,
   loginFounder,
   loginWithGoogle,
@@ -34,8 +32,10 @@ import {
 } from "@/config/app";
 import { cn } from "@/lib/cn";
 import "./dashboard.css";
-import { BuildersSection } from "./BuildersSection";
 import { RewardsSection } from "./RewardsSection";
+import { WeeklyUpdatesSection } from "./WeeklyUpdatesSection";
+import { ProjectPicker, ProjectsSection } from "./ProjectsSection";
+import { DemoVideo, DEMO_VIDEOS } from "./DemoVideo";
 
 const DRAFT_STORAGE_KEY = "mst-bp.draft.v1";
 const VALID_TAB_IDS = new Set(DASHBOARD_TABS.map((t) => t.id));
@@ -66,7 +66,9 @@ const LEVEL_STATUS_META = {
 };
 
 function parseHashTab(hashValue) {
-  const clean = String(hashValue || "").replace(/^#/, "").trim();
+  const clean = String(hashValue || "")
+    .replace(/^#/, "")
+    .trim();
   return VALID_TAB_IDS.has(clean) ? clean : "home";
 }
 
@@ -106,6 +108,13 @@ function buildRequirementIndexMap(levelDef) {
   });
 }
 
+const st_label = (st) =>
+  !st
+    ? ""
+    : st.id === "all" || st.id === "submit"
+      ? st.title
+      : `${st.id} — ${st.title}`;
+
 export default function BuilderPortalPage() {
   const router = useRouter();
   const tabBaseId = useId();
@@ -125,6 +134,11 @@ export default function BuilderPortalPage() {
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
 
   const [project, setProject] = useState(null);
+  // All projects the founder owns or joined; the active one drives every view.
+  const [myProjects, setMyProjects] = useState([]);
+  const [projectsLoading, setProjectsLoading] = useState(false);
+  const [projectsError, setProjectsError] = useState("");
+  const [switchingProject, setSwitchingProject] = useState(false);
   const [levelDefs, setLevelDefs] = useState([]);
   const [loadError, setLoadError] = useState("");
   const [teamRefreshError, setTeamRefreshError] = useState("");
@@ -133,7 +147,6 @@ export default function BuilderPortalPage() {
   const [editTeamMembersList, setEditTeamMembersList] = useState([]);
   const [teamEditError, setTeamEditError] = useState("");
   const [teamEditSaving, setTeamEditSaving] = useState(false);
-  const [teamMembership, setTeamMembership] = useState(null);
   const [joinCodeParam, setJoinCodeParam] = useState("");
   const { toasts, showToast, dismiss } = useToasts();
 
@@ -152,6 +165,8 @@ export default function BuilderPortalPage() {
   const [checksByLevel, setChecksByLevel] = useState({});
   const [dataByLevel, setDataByLevel] = useState({});
   const [levelErrors, setLevelErrors] = useState({});
+  // Current milestone step (M1, M2, …) per level in the submission wizard.
+  const [levelStepById, setLevelStepById] = useState({});
   const [levelSubmitting, setLevelSubmitting] = useState(false);
 
   // GTM local draft state
@@ -208,7 +223,6 @@ export default function BuilderPortalPage() {
 
   const hydrateFormFromProject = useCallback((proj) => {
     if (!proj || !Array.isArray(proj.levels)) return;
-    setTeamMembership(getStoredTeamMembership(proj.founderEmail));
     const nextChecks = {};
     const nextData = {};
     for (const lvl of proj.levels) {
@@ -243,16 +257,16 @@ export default function BuilderPortalPage() {
     });
     const hasSavedProfile = Boolean(
       prof.phone ||
-        prof.profilePictureUrl ||
-        prof.bio ||
-        prof.location?.city ||
-        prof.location?.country ||
-        (Array.isArray(prof.skills) && prof.skills.length > 0) ||
-        prof.experience ||
-        prof.linkedinUrl ||
-        prof.xUrl ||
-        prof.githubUrl ||
-        prof.portfolioUrl,
+      prof.profilePictureUrl ||
+      prof.bio ||
+      prof.location?.city ||
+      prof.location?.country ||
+      (Array.isArray(prof.skills) && prof.skills.length > 0) ||
+      prof.experience ||
+      prof.linkedinUrl ||
+      prof.xUrl ||
+      prof.githubUrl ||
+      prof.portfolioUrl,
     );
     setProfileSaved(hasSavedProfile);
 
@@ -267,11 +281,11 @@ export default function BuilderPortalPage() {
     });
     const hasSavedBank = Boolean(
       bank.accountHolderName ||
-        bank.accountNumber ||
-        bank.ifscCode ||
-        bank.bankName ||
-        bank.branchName ||
-        prof.walletAddress,
+      bank.accountNumber ||
+      bank.ifscCode ||
+      bank.bankName ||
+      bank.branchName ||
+      prof.walletAddress,
     );
     setBankSaved(hasSavedBank);
   }, []);
@@ -301,6 +315,13 @@ export default function BuilderPortalPage() {
     }
 
     getCurrentProject()
+      .catch((err) => {
+        if (err && err.status === 404) {
+          setActiveProjectId(null);
+          return getCurrentProject();
+        }
+        throw err;
+      })
       .then((res) => {
         if (cancelled) return;
         setProject(res.project);
@@ -521,6 +542,10 @@ export default function BuilderPortalPage() {
         );
       } catch (err) {
         const message = err instanceof Error ? err.message : "";
+        if (/not configured/i.test(message))
+          console.error(
+            "Google sign-in: the API server has no GOOGLE_CLIENT_ID. Set it to the same OAuth client ID as NEXT_PUBLIC_GOOGLE_CLIENT_ID.",
+          );
         // Server setup errors are not something a visitor can act on.
         setAuthError(
           !message || /not configured/i.test(message)
@@ -599,8 +624,8 @@ export default function BuilderPortalPage() {
     };
   }, [authStatus, googleClientId, handleGoogleCredential]);
 
-  const handleLogout = () => {
-    logoutFounder();
+  const handleLogout = async (allDevices = false) => {
+    await logoutFounder({ allDevices });
     setProject(null);
     setAuthStatus("unauthenticated");
     setAuthError("");
@@ -631,6 +656,106 @@ export default function BuilderPortalPage() {
       return false;
     }
   }, []);
+
+  const loadMyProjects = useCallback(async () => {
+    setProjectsLoading(true);
+    try {
+      setMyProjects(await listMyProjects());
+      setProjectsError("");
+    } catch (err) {
+      if (err && err.status === 401) setAuthStatus("unauthenticated");
+      else
+        setProjectsError(
+          err instanceof Error ? err.message : "Could not load your projects.",
+        );
+    } finally {
+      setProjectsLoading(false);
+    }
+  }, []);
+
+  // Keep the stored active project in step with the project on screen, and
+  // load the project list once signed in.
+  const activeProjectId = project?.projectId || null;
+  useEffect(() => {
+    if (activeProjectId) setActiveProjectId(activeProjectId);
+  }, [activeProjectId]);
+  useEffect(() => {
+    if (authStatus !== "authenticated") return;
+    const t = setTimeout(() => void loadMyProjects(), 0);
+    return () => clearTimeout(t);
+  }, [authStatus, loadMyProjects]);
+
+  const switchProject = useCallback(
+    async (projectId) => {
+      if (!projectId || projectId === activeProjectId) return;
+      setSwitchingProject(true);
+      try {
+        const res = await getCurrentProject(projectId);
+        setActiveProjectId(projectId);
+        setProject(res.project);
+        hydrateFormFromProject(res.project);
+        setLevelErrors({});
+        showToast(`Switched to ${res.project?.projectName || "project"}.`);
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : "Could not switch project.",
+        );
+      } finally {
+        setSwitchingProject(false);
+      }
+    },
+    [activeProjectId, hydrateFormFromProject, showToast],
+  );
+
+  // Returns an error message, or "" on success.
+  const handleCreateProject = useCallback(
+    async (form) => {
+      try {
+        const res = await createProject(form);
+        const created = res?.project;
+        await loadMyProjects();
+        if (created?.projectId) {
+          setActiveProjectId(created.projectId);
+          setProject(created);
+          hydrateFormFromProject(created);
+        }
+        showToast(
+          `Project "${created?.projectName || form.projectName}" created and set as active.`,
+        );
+        return "";
+      } catch (err) {
+        return err instanceof Error ? err.message : "Could not create project.";
+      }
+    },
+    [hydrateFormFromProject, loadMyProjects, showToast],
+  );
+
+  // After joining by code: the joined project becomes the active one.
+  const handleJoinedProject = useCallback(
+    async (joined) => {
+      setEditingTeam(false);
+      await loadMyProjects();
+      if (joined?.projectId) {
+        setActiveProjectId(joined.projectId);
+        setProject(joined);
+        hydrateFormFromProject(joined);
+      }
+    },
+    [hydrateFormFromProject, loadMyProjects],
+  );
+
+  // After leaving: fall back to the default (own) project.
+  const handleLeftProject = useCallback(async () => {
+    setActiveProjectId(null);
+    try {
+      const res = await getCurrentProject(null);
+      setProject(res.project);
+      hydrateFormFromProject(res.project);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not reload.");
+    }
+    await loadMyProjects();
+  }, [hydrateFormFromProject, loadMyProjects, showToast]);
 
   const expireSession = useCallback(() => {
     setAuthStatus("unauthenticated");
@@ -807,6 +932,16 @@ export default function BuilderPortalPage() {
     const errs = validateLevelSubmission(levelObj, checks, data);
     setLevelErrors(errs);
     if (Object.keys(errs).length > 0) {
+      // Jump the wizard to the first milestone step with a problem.
+      const groups = buildRequirementIndexMap(levelObj);
+      const ids = groups.map((g) => g.id);
+      let target = errs._checks ? 0 : -1;
+      if (target < 0) {
+        const bad = levelObj.fields.find((f) => errs[f.key]);
+        const gi = bad ? ids.indexOf(bad.milestone) : -1;
+        target = gi >= 0 ? gi : ids.length; // unmatched fields → final step
+      }
+      setLevelStepById((m) => ({ ...m, [levelObj.levelId]: target }));
       return;
     }
 
@@ -816,9 +951,11 @@ export default function BuilderPortalPage() {
         levelId: levelObj.levelId,
         checks,
         data,
+        projectId: project?.projectId,
       });
       setProject(res.project);
       hydrateFormFromProject(res.project);
+      void loadMyProjects();
       showToast(
         `Level ${levelObj.levelId} (${levelObj.name}) submitted for review.`,
       );
@@ -933,27 +1070,26 @@ export default function BuilderPortalPage() {
     vm?.mergedLevels.find((l) => l.levelId === selectedLevelId) ||
     vm?.activeLevel ||
     null;
-  const isTeamMember = Boolean(
-    teamMembership && teamMembership.role === "member",
-  );
-  const displayProject =
-    isTeamMember && teamMembership?.projectSnapshot && project
-      ? { ...project, ...teamMembership.projectSnapshot }
-      : project;
+  // Role comes from the backend: "owner" in startups you created, "member"
+  // in projects you joined by code. Members get member access only.
+  const isTeamMember = project?.role === "member";
+  const displayProject = project;
+  const activeProjectInfo =
+    myProjects.find((p) => p.projectId === project?.projectId) || null;
   const needsTeam = Boolean(project && !project.teamName && !isTeamMember);
   const needsProject = Boolean(
     project && project.teamName && !project.projectName && !isTeamMember,
   );
 
   return (
-    <div className="fixed inset-0 overflow-y-auto bg-neutral font-sans text-primary">
+    <div className="db-dark text-primary fixed inset-0 overflow-y-auto font-sans">
       {/* Slim Top Bar */}
-      <header className="border-b border-border bg-surface">
+      <header className="border-border db-header border-b">
         <div className="db-shell flex min-h-16 items-center justify-between gap-2 sm:gap-4">
           <button
             type="button"
             onClick={() => router.push(ROUTES.home)}
-            className="hero-brand text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            className="hero-brand focus-visible:outline-accent text-left focus-visible:outline-2 focus-visible:outline-offset-4"
           >
             <LogoIcon className="text-primary" width={38} height={32} />
             <div className="hero-brand-text max-[420px]:hidden">
@@ -977,23 +1113,31 @@ export default function BuilderPortalPage() {
             {authStatus === "authenticated" && project && (
               <>
                 {isTeamMember && (
-                  <span className="inline-flex items-center rounded-full border border-border bg-neutral px-3 py-1 font-mono text-[11px] font-semibold text-primary">
+                  <span className="border-border bg-neutral text-primary inline-flex items-center rounded-full border px-3 py-1 font-mono text-[11px] font-semibold">
                     Team Member
                   </span>
                 )}
-                <span className="hidden items-center gap-2 rounded-full border border-border bg-neutral px-3.5 py-2 font-mono text-xs text-primary sm:inline-flex">
+                <span className="border-border bg-neutral text-primary hidden items-center gap-2 rounded-full border px-3.5 py-2 font-mono text-xs sm:inline-flex">
                   <span
-                    className="h-2 w-2 rounded-full bg-success"
+                    className="bg-success h-2 w-2 rounded-full"
                     aria-hidden="true"
                   />
                   {project.builderId || project.founderEmail}
                 </span>
                 <button
                   type="button"
-                  onClick={handleLogout}
+                  onClick={() => void handleLogout()}
                   className="db-btn"
                 >
                   Sign out
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleLogout(true)}
+                  className="db-btn hidden sm:inline-flex"
+                  title="Revoke your session on every device"
+                >
+                  Sign out everywhere
                 </button>
               </>
             )}
@@ -1004,21 +1148,19 @@ export default function BuilderPortalPage() {
       {/* UNAUTHENTICATED: SIGN IN / CREATE ACCOUNT GATE */}
       {authStatus === "unauthenticated" && (
         <main className="mx-auto max-w-md px-4 py-14 sm:px-6">
-          <div className="rounded-[12px] border border-border bg-surface p-6 sm:p-8">
-            <span className="db-eyebrow">
-              Builder portal
-            </span>
-            <h1 className="mt-2 db-title">
+          <div className="border-border bg-surface rounded-[12px] border p-6 sm:p-8">
+            <span className="db-eyebrow">Builder portal</span>
+            <h1 className="db-title mt-2">
               {authMode === "login"
                 ? "Sign in to your startup"
                 : "Create your founder account"}
             </h1>
-            <p className="mt-1.5 text-sm text-muted">
+            <p className="text-muted mt-1.5 text-sm">
               Access your 7-level MST Startup Builder progress, submissions, and
               rewards.
             </p>
 
-            <div className="mt-5 grid grid-cols-2 gap-2 rounded-full border border-border bg-neutral p-1">
+            <div className="border-border bg-neutral mt-5 grid grid-cols-2 gap-2 rounded-full border p-1">
               <button
                 type="button"
                 onClick={() => {
@@ -1028,7 +1170,7 @@ export default function BuilderPortalPage() {
                 className={cn(
                   "min-h-9 rounded-full text-xs font-semibold transition-colors",
                   authMode === "login"
-                    ? "bg-primary text-white"
+                    ? "bg-primary text-void"
                     : "text-muted hover:text-primary",
                 )}
               >
@@ -1043,7 +1185,7 @@ export default function BuilderPortalPage() {
                 className={cn(
                   "min-h-9 rounded-full text-xs font-semibold transition-colors",
                   authMode === "signup"
-                    ? "bg-primary text-white"
+                    ? "bg-primary text-void"
                     : "text-muted hover:text-primary",
                 )}
               >
@@ -1054,7 +1196,7 @@ export default function BuilderPortalPage() {
             {authError && (
               <div
                 role="alert"
-                className="mt-4 rounded-md border border-rose-soft/60 bg-rose-soft/15 p-3 text-xs text-error"
+                className="border-rose-soft/60 bg-rose-soft/15 text-error mt-4 rounded-md border p-3 text-xs"
               >
                 {authError}
               </div>
@@ -1069,7 +1211,7 @@ export default function BuilderPortalPage() {
                 <div>
                   <label
                     htmlFor="auth-name"
-                    className="block text-xs font-semibold text-primary"
+                    className="text-primary block text-xs font-semibold"
                   >
                     Founder full name
                   </label>
@@ -1093,7 +1235,7 @@ export default function BuilderPortalPage() {
               <div>
                 <label
                   htmlFor="auth-email"
-                  className="block text-xs font-semibold text-primary"
+                  className="text-primary block text-xs font-semibold"
                 >
                   Email address
                 </label>
@@ -1113,7 +1255,7 @@ export default function BuilderPortalPage() {
               <div>
                 <label
                   htmlFor="auth-password"
-                  className="block text-xs font-semibold text-primary"
+                  className="text-primary block text-xs font-semibold"
                 >
                   Password {authMode === "signup" && "(min 8 characters)"}
                 </label>
@@ -1144,11 +1286,11 @@ export default function BuilderPortalPage() {
             </form>
 
             <div className="my-5 flex items-center gap-3">
-              <div className="h-px flex-1 bg-border" />
-              <span className="font-mono text-[10px] font-semibold tracking-wider text-muted uppercase">
+              <div className="bg-border h-px flex-1" />
+              <span className="text-muted font-mono text-[10px] font-semibold tracking-wider uppercase">
                 or
               </span>
-              <div className="h-px flex-1 bg-border" />
+              <div className="bg-border h-px flex-1" />
             </div>
 
             {googleClientId ? (
@@ -1208,665 +1350,589 @@ export default function BuilderPortalPage() {
       {authStatus === "authenticated" && (
         <>
           <div className={cn("db-shell db-layout", vm && "has-nav")}>
-          {vm && (
-            <aside className="db-side">
-              <div className="db-side-head">
-                <p className="truncate text-sm font-semibold text-primary">
-                  {project.projectName || "Setup required"}
-                </p>
-                <p className="mt-0.5 text-xs text-muted">
-                  {project.certified
-                    ? "Certified Pioneer"
-                    : `Level 0${vm.activeLevel.levelId} · ${vm.activeLevel.ocean}`}
-                </p>
-              </div>
+            {vm && (
+              <aside className="db-side">
+                <div className="db-side-head">
+                  <p className="text-primary truncate text-sm font-semibold">
+                    {project.projectName || "Setup required"}
+                  </p>
+                  <p className="text-muted mt-0.5 text-xs">
+                    {project.certified
+                      ? "Certified Pioneer"
+                      : `Level 0${vm.activeLevel.levelId} · ${vm.activeLevel.ocean}`}
+                  </p>
+                </div>
 
-              <div
-                role="tablist"
-                aria-label="Builder Portal sections"
-                className="db-nav"
-              >
-                {DASHBOARD_TABS.map((tab, idx) => {
-                  const isSelected = activeTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      ref={(el) => {
-                        tabRefs.current[tab.id] = el;
-                      }}
-                      id={`${tabBaseId}-tab-${tab.id}`}
-                      role="tab"
-                      type="button"
-                      aria-selected={isSelected}
-                      aria-controls={`${tabBaseId}-panel-${tab.id}`}
-                      tabIndex={isSelected ? 0 : -1}
-                      onClick={() => selectTab(tab.id)}
-                      onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                    >
-                      <span className="hidden sm:inline">{tab.label}</span>
-                      <span className="sm:hidden">{tab.short}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="db-side-foot">
-                <button
-                  type="button"
-                  onClick={() =>
-                    router.push(ROUTES.globe(vm.activeLevel.index))
-                  }
-                  className="db-btn w-full"
+                <div
+                  role="tablist"
+                  aria-label="Builder Portal sections"
+                  className="db-nav"
                 >
-                  View on 3D Globe →
-                </button>
-              </div>
-            </aside>
-          )}
+                  {DASHBOARD_TABS.map((tab, idx) => {
+                    const isSelected = activeTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        ref={(el) => {
+                          tabRefs.current[tab.id] = el;
+                        }}
+                        id={`${tabBaseId}-tab-${tab.id}`}
+                        role="tab"
+                        type="button"
+                        aria-selected={isSelected}
+                        aria-controls={`${tabBaseId}-panel-${tab.id}`}
+                        tabIndex={isSelected ? 0 : -1}
+                        onClick={() => selectTab(tab.id)}
+                        onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                      >
+                        <span className="hidden sm:inline">{tab.label}</span>
+                        <span className="sm:hidden">{tab.short}</span>
+                      </button>
+                    );
+                  })}
+                </div>
 
-          <main className="db-main">
-            {loadError && (
-              <section className="rounded-[12px] border border-border bg-surface p-6 sm:p-8">
-                <span className="db-eyebrow !text-error">
-                  Connection error
-                </span>
-                <h1 className="mt-2 db-title">
-                  Could not load your builder workspace
-                </h1>
-                <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
-                  {loadError}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void handleRetryLoad()}
-                  className="db-btn db-btn-primary mt-5"
-                >
-                  Retry
-                </button>
-              </section>
+                <div className="db-side-foot">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      router.push(ROUTES.globe(vm.activeLevel.index))
+                    }
+                    className="db-btn w-full"
+                  >
+                    View on 3D Globe →
+                  </button>
+                </div>
+              </aside>
             )}
 
-            {!loadError && vm && (
-              <div
-                id={`${tabBaseId}-panel-${activeTab}`}
-                role="tabpanel"
-                aria-labelledby={`${tabBaseId}-tab-${activeTab}`}
-                key={activeTab}
-                className="motion-safe:animate-[heroFadeUp_220ms_ease-out]"
-              >
-                {/* ONBOARDING BANNER IF TEAM OR PROJECT NOT SET */}
-                {(needsTeam || needsProject) &&
-                  (activeTab === "home" || activeTab === "team") && (
-                  <section className="mb-6 rounded-[12px] border border-primary bg-surface p-6">
-                    <span className="db-eyebrow">
-                      Onboarding
-                    </span>
-                    <h2 className="mt-1 text-lg font-semibold text-primary">
-                      {needsTeam
-                        ? "Step 1: Register your team"
-                        : "Step 2: Register your project"}
-                    </h2>
-                    <p className="mt-1 text-sm text-muted">
-                      Naming both your team and project unlocks Level 1
-                      (Genesis).
-                    </p>
+            <main className="db-main">
+              {loadError && (
+                <section className="border-border bg-surface rounded-[12px] border p-6 sm:p-8">
+                  <span className="db-eyebrow !text-error">
+                    Connection error
+                  </span>
+                  <h1 className="db-title mt-2">
+                    Could not load your builder workspace
+                  </h1>
+                  <p className="text-muted mt-2 max-w-xl text-sm leading-relaxed">
+                    {loadError}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void handleRetryLoad()}
+                    className="db-btn db-btn-primary mt-5"
+                  >
+                    Retry
+                  </button>
+                </section>
+              )}
 
-                    {setupError && (
-                      <p className="mt-3 text-xs text-error" role="alert">
-                        {setupError}
-                      </p>
-                    )}
-
-                    {needsTeam ? (
-                      <form
-                        onSubmit={handleSaveTeam}
-                        className="mt-4 grid gap-4 sm:grid-cols-2"
-                      >
-                        <div>
-                          <label
-                            htmlFor="setup-team"
-                            className="block text-xs font-semibold text-primary"
-                          >
-                            Team name
-                          </label>
-                          <input
-                            id="setup-team"
-                            type="text"
-                            required
-                            value={teamForm.teamName}
-                            onChange={(e) =>
-                              setTeamForm((p) => ({
-                                ...p,
-                                teamName: e.target.value,
-                              }))
-                            }
-                            placeholder="Tidewater Labs"
-                            className="db-input mt-1.5 w-full"
-                          />
-                        </div>
-                        <div>
-                          <label
-                            htmlFor="setup-members"
-                            className="block text-xs font-semibold text-primary"
-                          >
-                            Team members (comma-separated)
-                          </label>
-                          <input
-                            id="setup-members"
-                            type="text"
-                            value={teamForm.teamMembers}
-                            onChange={(e) =>
-                              setTeamForm((p) => ({
-                                ...p,
-                                teamMembers: e.target.value,
-                              }))
-                            }
-                            placeholder="Ada Lovelace, Charles Babbage"
-                            className="db-input mt-1.5 w-full"
-                          />
-                        </div>
-                        <div className="sm:col-span-2">
-                          <button
-                            type="submit"
-                            disabled={setupSubmitting}
-                            className="db-btn db-btn-primary"
-                          >
-                            {setupSubmitting
-                              ? "Saving team…"
-                              : "Save team & continue →"}
-                          </button>
-                        </div>
-                      </form>
-                    ) : (
-                      <form
-                        onSubmit={handleSaveProject}
-                        className="mt-4 grid gap-4 sm:grid-cols-2"
-                      >
-                        <div>
-                          <label
-                            htmlFor="setup-project"
-                            className="block text-xs font-semibold text-primary"
-                          >
-                            Project name
-                          </label>
-                          <input
-                            id="setup-project"
-                            type="text"
-                            required
-                            value={projectForm.projectName}
-                            onChange={(e) =>
-                              setProjectForm((p) => ({
-                                ...p,
-                                projectName: e.target.value,  
-                              }))
-                            }
-                            placeholder="ChainPay"
-                            className="db-input mt-1.5 w-full"
-                          />
-                        </div>
-                        <div>
-                          <label
-                            htmlFor="setup-category"
-                            className="block text-xs font-semibold text-primary"
-                          >
-                            Category (optional)
-                          </label>
-                          <input
-                            id="setup-category"
-                            type="text"
-                            value={projectForm.category}
-                            onChange={(e) =>
-                              setProjectForm((p) => ({
-                                ...p,
-                                category: e.target.value,
-                              }))
-                            }
-                            placeholder="DeFi / Agentic Blockchain / RWA"
-                            className="db-input mt-1.5 w-full"
-                          />
-                        </div>
-                        <div className="sm:col-span-2">
-                          <button
-                            type="submit"
-                            disabled={setupSubmitting}
-                            className="db-btn db-btn-primary"
-                          >
-                            {setupSubmitting
-                              ? "Unlocking Level 1…"
-                              : "Register project & unlock Genesis →"}
-                          </button>
-                        </div>
-                      </form>
-                    )}
-                  </section>
-                )}
-
-                {needsTeam && activeTab === "team" && (
-                  <div className="mb-6">
-                    <JoinTeamCard
-                      defaultName={project.founderName || ""}
-                      initialCode={joinCodeParam}
-                      userEmail={project.founderEmail || ""}
-                      onJoined={(m) => setTeamMembership(m)}
-                      showToast={showToast}
+              {!loadError && vm && (
+                <div
+                  id={`${tabBaseId}-panel-${activeTab}`}
+                  role="tabpanel"
+                  aria-labelledby={`${tabBaseId}-tab-${activeTab}`}
+                  key={activeTab}
+                  className="motion-safe:animate-[heroFadeUp_220ms_ease-out]"
+                >
+                  {/* HOW-IT-WORKS DEMO VIDEO (home) */}
+                  {activeTab === "home" && (
+                    <DemoVideo
+                      url={DEMO_VIDEOS.home}
+                      eyebrow="Getting started"
+                      title="How MST Startup Builder works"
+                      description="A walkthrough of registering your team, submitting each level, review, and rewards."
                     />
-                  </div>
-                )}
+                  )}
 
-                {/* TAB 1: DASHBOARD HOME */}
-                {activeTab === "home" && (
-                  <div className="space-y-6">
-                    <section>
-                      <h1 className="db-title">
-                        Welcome back, {project.founderName}
-                      </h1>
-                      <p className="mt-1.5 text-sm text-muted">
-                        {displayProject.teamName
-                          ? `Team ${displayProject.teamName} · ${displayProject.projectName || "Project pending"}`
-                          : "Complete team and project setup to unlock Level 01 (Genesis)."}
-                      </p>
-                    </section>
+                  {/* ONBOARDING BANNER IF TEAM OR PROJECT NOT SET */}
+                  {(needsTeam || needsProject) &&
+                    (activeTab === "home" || activeTab === "team") && (
+                      <section className="border-primary bg-surface mb-6 rounded-[12px] border p-6">
+                        <span className="db-eyebrow">Onboarding</span>
+                        <h2 className="text-primary mt-1 text-lg font-semibold">
+                          {needsTeam
+                            ? "Step 1: Register your team"
+                            : "Step 2: Register your project"}
+                        </h2>
+                        <p className="text-muted mt-1 text-sm">
+                          Naming both your team and project unlocks Level 1
+                          (Genesis).
+                        </p>
 
-                    <div className="grid gap-4 lg:grid-cols-12">
-                      <section className="rounded-[12px] border border-primary/15 bg-void p-6 text-white lg:col-span-7">
-                        <div className="flex flex-wrap items-start justify-between gap-4">
-                          <div>
-                            <span className="db-eyebrow !text-white/70">
-                              Current voyage
+                        {setupError && (
+                          <p className="text-error mt-3 text-xs" role="alert">
+                            {setupError}
+                          </p>
+                        )}
+
+                        {needsTeam ? (
+                          <form
+                            onSubmit={handleSaveTeam}
+                            className="mt-4 grid gap-4 sm:grid-cols-2"
+                          >
+                            <div>
+                              <label
+                                htmlFor="setup-team"
+                                className="text-primary block text-xs font-semibold"
+                              >
+                                Team name
+                              </label>
+                              <input
+                                id="setup-team"
+                                type="text"
+                                required
+                                value={teamForm.teamName}
+                                onChange={(e) =>
+                                  setTeamForm((p) => ({
+                                    ...p,
+                                    teamName: e.target.value,
+                                  }))
+                                }
+                                placeholder="Tidewater Labs"
+                                className="db-input mt-1.5 w-full"
+                              />
+                            </div>
+                            <div>
+                              <label
+                                htmlFor="setup-members"
+                                className="text-primary block text-xs font-semibold"
+                              >
+                                Team members (comma-separated)
+                              </label>
+                              <input
+                                id="setup-members"
+                                type="text"
+                                value={teamForm.teamMembers}
+                                onChange={(e) =>
+                                  setTeamForm((p) => ({
+                                    ...p,
+                                    teamMembers: e.target.value,
+                                  }))
+                                }
+                                placeholder="Ada Lovelace, Charles Babbage"
+                                className="db-input mt-1.5 w-full"
+                              />
+                            </div>
+                            <div className="sm:col-span-2">
+                              <button
+                                type="submit"
+                                disabled={setupSubmitting}
+                                className="db-btn db-btn-primary"
+                              >
+                                {setupSubmitting
+                                  ? "Saving team…"
+                                  : "Save team & continue →"}
+                              </button>
+                            </div>
+                          </form>
+                        ) : (
+                          <form
+                            onSubmit={handleSaveProject}
+                            className="mt-4 grid gap-4 sm:grid-cols-2"
+                          >
+                            <div>
+                              <label
+                                htmlFor="setup-project"
+                                className="text-primary block text-xs font-semibold"
+                              >
+                                Project name
+                              </label>
+                              <input
+                                id="setup-project"
+                                type="text"
+                                required
+                                value={projectForm.projectName}
+                                onChange={(e) =>
+                                  setProjectForm((p) => ({
+                                    ...p,
+                                    projectName: e.target.value,
+                                  }))
+                                }
+                                placeholder="ChainPay"
+                                className="db-input mt-1.5 w-full"
+                              />
+                            </div>
+                            <div>
+                              <label
+                                htmlFor="setup-category"
+                                className="text-primary block text-xs font-semibold"
+                              >
+                                Category (optional)
+                              </label>
+                              <input
+                                id="setup-category"
+                                type="text"
+                                value={projectForm.category}
+                                onChange={(e) =>
+                                  setProjectForm((p) => ({
+                                    ...p,
+                                    category: e.target.value,
+                                  }))
+                                }
+                                placeholder="DeFi / Agentic Blockchain / RWA"
+                                className="db-input mt-1.5 w-full"
+                              />
+                            </div>
+                            <div className="sm:col-span-2">
+                              <button
+                                type="submit"
+                                disabled={setupSubmitting}
+                                className="db-btn db-btn-primary"
+                              >
+                                {setupSubmitting
+                                  ? "Unlocking Level 1…"
+                                  : "Register project & unlock Genesis →"}
+                              </button>
+                            </div>
+                          </form>
+                        )}
+                      </section>
+                    )}
+
+                  {needsTeam && activeTab === "team" && (
+                    <div className="mb-6">
+                      <JoinTeamCard
+                        initialCode={joinCodeParam}
+                        onJoined={handleJoinedProject}
+                        showToast={showToast}
+                      />
+                    </div>
+                  )}
+
+                  {/* TAB 1: DASHBOARD HOME */}
+                  {activeTab === "home" && (
+                    <div className="space-y-6">
+                      <section>
+                        <h1 className="db-title">
+                          Welcome back, {project.founderName}
+                        </h1>
+                        <p className="text-muted mt-1.5 text-sm">
+                          {displayProject.teamName
+                            ? `Team ${displayProject.teamName} · ${displayProject.projectName || "Project pending"}`
+                            : "Complete team and project setup to unlock Level 01 (Genesis)."}
+                        </p>
+                      </section>
+
+                      <div className="grid gap-4 lg:grid-cols-12">
+                        <section className="db-hero rounded-[12px] border p-6 text-white lg:col-span-7">
+                          <div className="flex flex-wrap items-start justify-between gap-4">
+                            <div>
+                              <span className="db-eyebrow !text-white/70">
+                                Current voyage
+                              </span>
+                              <h2 className="font-display mt-1.5 text-2xl font-bold text-white">
+                                Level 0{vm.activeLevel.levelId} ·{" "}
+                                {vm.activeLevel.ocean} ({vm.activeLevel.name})
+                              </h2>
+                            </div>
+                            <span className="font-mono text-xs text-white/70 tabular-nums">
+                              {vm.activeLevel.coords}
                             </span>
-                            <h2 className="mt-1.5 font-display text-2xl font-bold text-white">
-                              Level 0{vm.activeLevel.levelId} ·{" "}
-                              {vm.activeLevel.ocean} ({vm.activeLevel.name})
-                            </h2>
                           </div>
-                          <span className="font-mono text-xs text-white/70 tabular-nums">
-                            {vm.activeLevel.coords}
-                          </span>
-                        </div>
 
-                        <div className="mt-6">
-                          <SevenSegmentTrack
-                            levels={vm.mergedLevels}
-                            darkSurface
+                          <div className="mt-6">
+                            <SevenSegmentTrack
+                              levels={vm.mergedLevels}
+                              darkSurface
+                            />
+                            <div className="mt-2.5 flex items-center justify-between font-mono text-xs text-white/70 tabular-nums">
+                              <span>
+                                {vm.unlockedCount} of 7 levels unlocked ·{" "}
+                                {vm.doneCount} approved
+                              </span>
+                              <span style={{ color: vm.activeLevel.hue }}>
+                                {vm.activeLevel.badge}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="mt-6 flex flex-wrap items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedLevelId(vm.activeLevel.levelId);
+                                selectTab("milestones");
+                              }}
+                              className="text-void inline-flex min-h-10 items-center rounded-full bg-white px-5 text-xs font-semibold transition-opacity hover:opacity-90"
+                            >
+                              Open Level 0{vm.activeLevel.levelId} submission →
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => selectTab("journey")}
+                              className="inline-flex min-h-10 items-center rounded-full border border-white/20 px-4 text-xs font-semibold text-white transition-colors hover:border-white/50"
+                            >
+                              View 7 oceans
+                            </button>
+                          </div>
+                        </section>
+
+                        <div className="db-stats lg:col-span-5 lg:!grid-cols-1">
+                          <StatTile
+                            label="Levels approved"
+                            value={`${vm.doneCount} / 7`}
+                            sub={
+                              vm.pendingCount > 0
+                                ? `${vm.pendingCount} level awaiting admin review`
+                                : `${vm.rewardedCount} reward(s) issued`
+                            }
                           />
-                          <div className="mt-2.5 flex items-center justify-between font-mono text-xs text-white/70 tabular-nums">
-                            <span>
-                              {vm.unlockedCount} of 7 levels unlocked ·{" "}
-                              {vm.doneCount} approved
-                            </span>
-                            <span style={{ color: vm.activeLevel.hue }}>
-                              {vm.activeLevel.badge}
+                          <StatTile
+                            label="Badges earned"
+                            value={String((project.badges || []).length)}
+                            sub={
+                              (project.badges || []).length > 0
+                                ? project.badges.join(" · ")
+                                : "Approve Level 1 to earn Genesis badge"
+                            }
+                          />
+                        </div>
+                      </div>
+
+                      {/* All 7 Levels Progress List + Recent Activity */}
+                      <div className="grid gap-6 lg:grid-cols-12">
+                        <section
+                          id="program-levels"
+                          className="border-border bg-surface rounded-[12px] border p-5 sm:p-6 lg:col-span-7"
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="db-eyebrow">Program levels</span>
+                            <span className="text-muted font-mono text-xs">
+                              {project.builderId || "Founder"}
                             </span>
                           </div>
-                        </div>
 
-                        <div className="mt-6 flex flex-wrap items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedLevelId(vm.activeLevel.levelId);
-                              selectTab("milestones");
-                            }}
-                            className="inline-flex min-h-10 items-center rounded-full bg-white px-5 text-xs font-semibold text-void transition-opacity hover:opacity-90"
-                          >
-                            Open Level 0{vm.activeLevel.levelId} submission →
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => selectTab("journey")}
-                            className="inline-flex min-h-10 items-center rounded-full border border-white/20 px-4 text-xs font-semibold text-white transition-colors hover:border-white/50"
-                          >
-                            View 7 oceans
-                          </button>
+                          <div className="divide-border mt-4 divide-y">
+                            {vm.mergedLevels.map((lvl) => (
+                              <div
+                                key={lvl.levelId}
+                                className="flex flex-col justify-between gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-muted font-mono text-xs font-semibold">
+                                      0{lvl.levelId}
+                                    </span>
+                                    <span className="text-primary text-sm font-semibold">
+                                      {lvl.ocean} · {lvl.name}
+                                    </span>
+                                    <StatusChip status={lvl.status} />
+                                    {lvl.rewarded && (
+                                      <span className="border-mint-soft/60 bg-mint-soft/15 text-success rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold">
+                                        Rewarded
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-muted mt-1 text-xs">
+                                    {lvl.rejectionReason
+                                      ? `Reviewer feedback: ${lvl.rejectionReason}`
+                                      : lvl.objective}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedLevelId(lvl.levelId);
+                                    setLevelErrors({});
+                                    selectTab("milestones");
+                                  }}
+                                  className="db-btn shrink-0"
+                                >
+                                  {lvl.status === "current"
+                                    ? "Submit"
+                                    : "Inspect"}
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </section>
+
+                        <section className="border-border bg-surface rounded-[12px] border p-5 sm:p-6 lg:col-span-5">
+                          <span className="db-eyebrow">Recent activity</span>
+                          {vm.recentActivity.length === 0 ? (
+                            <p className="text-muted mt-3 text-xs">
+                              No submissions or review updates recorded yet.
+                            </p>
+                          ) : (
+                            <ol className="border-border mt-4 space-y-3 border-l pl-4">
+                              {vm.recentActivity.map((item) => (
+                                <li key={item.id} className="relative">
+                                  <span
+                                    className="bg-primary absolute top-1.5 -left-[21px] h-2 w-2 rounded-full"
+                                    aria-hidden="true"
+                                  />
+                                  <div className="flex items-baseline justify-between gap-2">
+                                    <span className="text-primary text-xs font-semibold">
+                                      {item.title}
+                                    </span>
+                                    <span className="text-muted shrink-0 font-mono text-[11px]">
+                                      {item.date}
+                                    </span>
+                                  </div>
+                                  <p className="text-muted mt-0.5 text-xs">
+                                    {item.detail}
+                                  </p>
+                                </li>
+                              ))}
+                            </ol>
+                          )}
+                        </section>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TAB 2: MILESTONES & SUBMISSIONS */}
+                  {activeTab === "milestones" && selectedLevel && (
+                    <div className="space-y-6">
+                      <section>
+                        <h1 className="db-title">
+                          Level deliverables &amp; submissions
+                        </h1>
+                        <p className="text-muted mt-1.5 text-sm">
+                          Complete every requirement checklist item and submit
+                          the required proof fields for MST admin review.
+                        </p>
+                        <div className="mt-4">
+                          <ProjectPicker
+                            projects={myProjects}
+                            activeProjectId={activeProjectId}
+                            onSwitch={(id) => void switchProject(id)}
+                            disabled={switchingProject || levelSubmitting}
+                            label="Submitting for project"
+                          />
                         </div>
                       </section>
 
-                      <div className="db-stats lg:col-span-5 lg:!grid-cols-1">
-                        <StatTile
-                          label="Levels approved"
-                          value={`${vm.doneCount} / 7`}
-                          sub={
-                            vm.pendingCount > 0
-                              ? `${vm.pendingCount} level awaiting admin review`
-                              : `${vm.rewardedCount} reward(s) issued`
-                          }
-                        />
-                        <StatTile
-                          label="Badges earned"
-                          value={String((project.badges || []).length)}
-                          sub={
-                            (project.badges || []).length > 0
-                              ? project.badges.join(" · ")
-                              : "Approve Level 1 to earn Genesis badge"
-                          }
-                        />
-                      </div>
-                    </div>
-
-                    {/* All 7 Levels Progress List + Recent Activity */}
-                    <div className="grid gap-6 lg:grid-cols-12">
-                      <section
-                        id="program-levels"
-                        className="rounded-[12px] border border-border bg-surface p-5 sm:p-6 lg:col-span-7"
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="db-eyebrow">
-                            Program levels
-                          </span>
-                          <span className="font-mono text-xs text-muted">
-                            {project.builderId || "Founder"}
-                          </span>
-                        </div>
-
-                        <div className="mt-4 divide-y divide-border">
-                          {vm.mergedLevels.map((lvl) => (
-                            <div
-                              key={lvl.levelId}
-                              className="flex flex-col justify-between gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
-                            >
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-mono text-xs font-semibold text-muted">
-                                    0{lvl.levelId}
-                                  </span>
-                                  <span className="text-sm font-semibold text-primary">
-                                    {lvl.ocean} · {lvl.name}
-                                  </span>
-                                  <StatusChip status={lvl.status} />
-                                  {lvl.rewarded && (
-                                    <span className="rounded-md border border-mint-soft/60 bg-mint-soft/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-success">
-                                      Rewarded
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="mt-1 text-xs text-muted">
-                                  {lvl.rejectionReason
-                                    ? `Reviewer feedback: ${lvl.rejectionReason}`
-                                    : lvl.objective}
-                                </p>
-                              </div>
+                      <div className="grid gap-6 lg:grid-cols-12">
+                        {/* Left: Level Switcher + Review & Reward Status */}
+                        <div className="space-y-3 lg:col-span-4">
+                          {vm.mergedLevels.map((lvl) => {
+                            const isSelected =
+                              lvl.levelId === selectedLevel.levelId;
+                            return (
                               <button
+                                key={lvl.levelId}
                                 type="button"
                                 onClick={() => {
                                   setSelectedLevelId(lvl.levelId);
                                   setLevelErrors({});
-                                  selectTab("milestones");
                                 }}
-                                className="db-btn shrink-0"
+                                className={cn(
+                                  "w-full rounded-[12px] border p-4 text-left transition-colors",
+                                  isSelected
+                                    ? "border-primary bg-surface"
+                                    : "border-border bg-surface hover:border-secondary",
+                                )}
                               >
-                                {lvl.status === "current"
-                                  ? "Submit"
-                                  : "Inspect"}
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-muted font-mono text-xs font-semibold">
+                                    LEVEL 0{lvl.levelId} · {lvl.ocean}
+                                  </span>
+                                  <StatusChip status={lvl.status} />
+                                </div>
+                                <div className="text-primary mt-1.5 text-sm font-semibold">
+                                  {lvl.name}
+                                </div>
+                                {lvl.submittedAt && (
+                                  <div className="text-muted mt-1 font-mono text-[11px]">
+                                    Submitted: {formatApiDate(lvl.submittedAt)}
+                                  </div>
+                                )}
+                                {lvl.rewarded && (
+                                  <div className="text-success mt-1 font-mono text-[11px] font-semibold">
+                                    Rewarded{" "}
+                                    {lvl.rewardedAt
+                                      ? `(${formatApiDate(lvl.rewardedAt)})`
+                                      : ""}
+                                  </div>
+                                )}
                               </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Right: Dynamic Milestones, Checklist & Form from GET /api/levels */}
+                        <section className="border-border bg-surface rounded-[12px] border p-5 sm:p-6 lg:col-span-8">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                              <span className="db-eyebrow">
+                                LEVEL 0{selectedLevel.levelId} ·{" "}
+                                {selectedLevel.ocean}
+                              </span>
+                              <h2 className="text-primary mt-1 text-lg font-semibold">
+                                {selectedLevel.title}
+                              </h2>
+                              <p className="text-muted mt-1 text-sm">
+                                {selectedLevel.objective}
+                              </p>
                             </div>
-                          ))}
-                        </div>
-                      </section>
-
-                      <section className="rounded-[12px] border border-border bg-surface p-5 sm:p-6 lg:col-span-5">
-                        <span className="db-eyebrow">
-                          Recent activity
-                        </span>
-                        {vm.recentActivity.length === 0 ? (
-                          <p className="mt-3 text-xs text-muted">
-                            No submissions or review updates recorded yet.
-                          </p>
-                        ) : (
-                          <ol className="mt-4 space-y-3 border-l border-border pl-4">
-                            {vm.recentActivity.map((item) => (
-                              <li key={item.id} className="relative">
-                                <span
-                                  className="absolute top-1.5 -left-[21px] h-2 w-2 rounded-full bg-primary"
-                                  aria-hidden="true"
-                                />
-                                <div className="flex items-baseline justify-between gap-2">
-                                  <span className="text-xs font-semibold text-primary">
-                                    {item.title}
-                                  </span>
-                                  <span className="shrink-0 font-mono text-[11px] text-muted">
-                                    {item.date}
-                                  </span>
-                                </div>
-                                <p className="mt-0.5 text-xs text-muted">
-                                  {item.detail}
-                                </p>
-                              </li>
-                            ))}
-                          </ol>
-                        )}
-                      </section>
-                    </div>
-                  </div>
-                )}
-
-                {/* TAB 2: MILESTONES & SUBMISSIONS */}
-                {activeTab === "milestones" && selectedLevel && (
-                  <div className="space-y-6">
-                    <section>
-                      <h1 className="db-title">
-                        Level deliverables &amp; submissions
-                      </h1>
-                      <p className="mt-1.5 text-sm text-muted">
-                        Complete every requirement checklist item and submit the
-                        required proof fields for MST admin review.
-                      </p>
-                    </section>
-
-                    <div className="grid gap-6 lg:grid-cols-12">
-                      {/* Left: Level Switcher + Review & Reward Status */}
-                      <div className="space-y-3 lg:col-span-4">
-                        {vm.mergedLevels.map((lvl) => {
-                          const isSelected =
-                            lvl.levelId === selectedLevel.levelId;
-                          return (
-                            <button
-                              key={lvl.levelId}
-                              type="button"
-                              onClick={() => {
-                                setSelectedLevelId(lvl.levelId);
-                                setLevelErrors({});
-                              }}
-                              className={cn(
-                                "w-full rounded-[12px] border p-4 text-left transition-colors",
-                                isSelected
-                                  ? "border-primary bg-surface"
-                                  : "border-border bg-surface hover:border-secondary",
-                              )}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-mono text-xs font-semibold text-muted">
-                                  LEVEL 0{lvl.levelId} · {lvl.ocean}
-                                </span>
-                                <StatusChip status={lvl.status} />
-                              </div>
-                              <div className="mt-1.5 text-sm font-semibold text-primary">
-                                {lvl.name}
-                              </div>
-                              {lvl.submittedAt && (
-                                <div className="mt-1 font-mono text-[11px] text-muted">
-                                  Submitted: {formatApiDate(lvl.submittedAt)}
-                                </div>
-                              )}
-                              {lvl.rewarded && (
-                                <div className="mt-1 font-mono text-[11px] font-semibold text-success">
-                                  Rewarded{" "}
-                                  {lvl.rewardedAt
-                                    ? `(${formatApiDate(lvl.rewardedAt)})`
-                                    : ""}
-                                </div>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {/* Right: Dynamic Milestones, Checklist & Form from GET /api/levels */}
-                      <section className="rounded-[12px] border border-border bg-surface p-5 sm:p-6 lg:col-span-8">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div>
-                            <span className="db-eyebrow">
-                              LEVEL 0{selectedLevel.levelId} ·{" "}
-                              {selectedLevel.ocean}
-                            </span>
-                            <h2 className="mt-1 text-lg font-semibold text-primary">
-                              {selectedLevel.title}
-                            </h2>
-                            <p className="mt-1 text-sm text-muted">
-                              {selectedLevel.objective}
-                            </p>
+                            <StatusChip status={selectedLevel.status} />
                           </div>
-                          <StatusChip status={selectedLevel.status} />
-                        </div>
 
-                        {selectedLevel.rejectionReason && (
-                          <div
-                            role="alert"
-                            className="mt-4 rounded-md border border-rose-soft/60 bg-rose-soft/15 p-3.5 text-xs text-primary"
-                          >
-                            <span className="font-mono text-[10px] font-semibold tracking-wider text-error uppercase">
-                              Reviewer feedback:{" "}
-                            </span>
-                            {selectedLevel.rejectionReason}
-                          </div>
-                        )}
-
-                        {selectedLevel.status === "locked" && (
-                          <div className="mt-4 rounded-md border border-border bg-neutral p-4 text-xs text-muted">
-                            This level is locked. Complete your team/project
-                            setup and previous levels to unlock it.
-                          </div>
-                        )}
-
-                        {selectedLevel.status === "pending_review" && (
-                          <div className="mt-4 rounded-md border border-amber-soft/60 bg-amber-soft/15 p-4 text-xs text-primary">
-                            Submitted on{" "}
-                            {formatApiDate(selectedLevel.submittedAt)} — awaiting
-                            MST admin review.
-                          </div>
-                        )}
-
-                        {selectedLevel.status === "done" && (
-                          <div className="mt-4 rounded-md border border-mint-soft/60 bg-mint-soft/15 p-4 text-xs text-success">
-                            Approved{" "}
-                            {selectedLevel.reviewedAt
-                              ? `on ${formatApiDate(selectedLevel.reviewedAt)}`
-                              : ""}
-                            .{" "}
-                            {selectedLevel.rewarded
-                              ? "Reward distributed."
-                              : "Reward pending distribution."}
-                          </div>
-                        )}
-
-                        <form
-                          onSubmit={(e) => handleLevelSubmit(e, selectedLevel)}
-                          noValidate
-                          className="mt-6 space-y-6"
-                        >
-                          {levelErrors._submit && (
-                            <p
-                              className="rounded-md border border-rose-soft/60 bg-rose-soft/15 p-3 text-xs text-error"
+                          {selectedLevel.rejectionReason && (
+                            <div
                               role="alert"
+                              className="border-rose-soft/60 bg-rose-soft/15 text-primary mt-4 rounded-md border p-3.5 text-xs"
                             >
-                              {levelErrors._submit}
-                            </p>
+                              <span className="text-error font-mono text-[10px] font-semibold tracking-wider uppercase">
+                                Reviewer feedback:{" "}
+                              </span>
+                              {selectedLevel.rejectionReason}
+                            </div>
                           )}
 
-                          {/* Requirements Checklist */}
-                          <div>
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="db-eyebrow">
-                                Checklist (
-                                {(checksByLevel[selectedLevel.levelId] || [])
-                                  .length}{" "}
-                                selected)
-                              </span>
-                              {selectedLevel.status === "current" &&
-                                selectedLevel.requirements.length > 0 && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleCheckAll(
-                                        selectedLevel.levelId,
-                                        selectedLevel.requirements.length,
-                                      )
-                                    }
-                                    className="font-mono text-[11px] font-semibold text-primary underline"
-                                  >
-                                    Mark all checked
-                                  </button>
-                                )}
+                          {selectedLevel.status === "locked" && (
+                            <div className="border-border bg-neutral text-muted mt-4 rounded-md border p-4 text-xs">
+                              This level is locked. Complete your team/project
+                              setup and previous levels to unlock it.
                             </div>
-                            {levelErrors._checks && (
+                          )}
+
+                          {selectedLevel.status === "pending_review" && (
+                            <div className="border-amber-soft/60 bg-amber-soft/15 text-primary mt-4 rounded-md border p-4 text-xs">
+                              Submitted on{" "}
+                              {formatApiDate(selectedLevel.submittedAt)} —
+                              awaiting MST admin review.
+                            </div>
+                          )}
+
+                          {selectedLevel.status === "done" && (
+                            <div className="border-mint-soft/60 bg-mint-soft/15 text-success mt-4 rounded-md border p-4 text-xs">
+                              Approved{" "}
+                              {selectedLevel.reviewedAt
+                                ? `on ${formatApiDate(selectedLevel.reviewedAt)}`
+                                : ""}
+                              .{" "}
+                              {selectedLevel.rewarded
+                                ? "Reward distributed."
+                                : "Reward pending distribution."}
+                            </div>
+                          )}
+
+                          <form
+                            onSubmit={(e) =>
+                              handleLevelSubmit(e, selectedLevel)
+                            }
+                            noValidate
+                            className="mt-6 space-y-6"
+                          >
+                            {levelErrors._submit && (
                               <p
-                                className="mt-1.5 text-xs text-error"
+                                className="border-rose-soft/60 bg-rose-soft/15 text-error rounded-md border p-3 text-xs"
                                 role="alert"
                               >
-                                {levelErrors._checks}
+                                {levelErrors._submit}
                               </p>
                             )}
 
-                            <div className="mt-4 space-y-4">
-                              {buildRequirementIndexMap(selectedLevel).map(
-                                (group) => (
-                                  <div
-                                    key={group.id}
-                                    className="rounded-[12px] border border-border bg-[#F8FAFC] p-5 sm:p-6"
-                                  >
-                                    <div className="border-b border-border pb-3 text-sm font-semibold text-primary">
-                                      {group.id !== "all"
-                                        ? `${group.id} — ${group.title}`
-                                        : group.title}
-                                    </div>
-                                    <ul className="mt-3.5 space-y-3">
-                                      {group.items.map((req) => {
-                                        const checked = (
-                                          checksByLevel[
-                                            selectedLevel.levelId
-                                          ] || []
-                                        ).includes(req.index);
-                                        const disabled =
-                                          selectedLevel.status !== "current";
-                                        return (
-                                          <li key={req.index}>
-                                            <label className="flex cursor-pointer items-start gap-3 text-xs leading-5 text-primary">
-                                              <input
-                                                type="checkbox"
-                                                checked={checked}
-                                                disabled={disabled}
-                                                onChange={() =>
-                                                  handleToggleCheck(
-                                                    selectedLevel.levelId,
-                                                    req.index,
-                                                  )
-                                                }
-                                                className="mt-0.5 h-4 w-4 shrink-0 rounded border-border accent-primary"
-                                              />
-                                              <span className="min-w-0 flex-1 break-words">
-                                                {req.text}
-                                              </span>
-                                            </label>
-                                          </li>
-                                        );
-                                      })}
-                                    </ul>
-                                  </div>
-                                ),
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Dynamic Fields from GET /api/levels */}
-                          <div className="space-y-4">
-                            <span className="db-eyebrow block">
-                              Submission fields
-                            </span>
-                            {selectedLevel.fields.length === 0 ? (
-                              <p className="text-xs text-muted">
-                                Loading form fields…
-                              </p>
-                            ) : (
-                              selectedLevel.fields.map((field) => {
+                            {(() => {
+                              const lvlId = selectedLevel.levelId;
+                              const groups =
+                                buildRequirementIndexMap(selectedLevel);
+                              const checked = checksByLevel[lvlId] || [];
+                              const renderField = (field) => {
                                 const val =
                                   (dataByLevel[selectedLevel.levelId] || {})[
                                     field.key
@@ -1882,7 +1948,7 @@ export default function BuilderPortalPage() {
                                     <div className="flex items-center justify-between gap-2">
                                       <label
                                         htmlFor={inputId}
-                                        className="block text-xs font-semibold text-primary"
+                                        className="text-primary block text-xs font-semibold"
                                       >
                                         {field.label}{" "}
                                         {field.required && (
@@ -1890,7 +1956,7 @@ export default function BuilderPortalPage() {
                                         )}
                                       </label>
                                       {field.milestone && (
-                                        <span className="font-mono text-[10px] text-muted">
+                                        <span className="text-muted font-mono text-[10px]">
                                           {field.milestone}
                                           {field.type === "urlList"
                                             ? ` · URLs${field.minItems ? ` (min ${field.minItems})` : ""}`
@@ -1901,9 +1967,7 @@ export default function BuilderPortalPage() {
                                     {isMulti ? (
                                       <textarea
                                         id={inputId}
-                                        rows={
-                                          field.type === "urlList" ? 3 : 3
-                                        }
+                                        rows={field.type === "urlList" ? 3 : 3}
                                         disabled={disabled}
                                         value={val}
                                         onChange={(e) =>
@@ -1942,7 +2006,7 @@ export default function BuilderPortalPage() {
                                     )}
                                     {levelErrors[field.key] && (
                                       <p
-                                        className="mt-1 text-xs text-error"
+                                        className="text-error mt-1 text-xs"
                                         role="alert"
                                       >
                                         {levelErrors[field.key]}
@@ -1950,1212 +2014,1456 @@ export default function BuilderPortalPage() {
                                     )}
                                   </div>
                                 );
-                              })
-                            )}
-                          </div>
+                              };
+                              // One step per milestone group (M1, M2, …) holding its
+                              // checklist items and its proof fields; fields with no
+                              // matching group go on a final "Submit" step.
+                              const ids = new Set(groups.map((g) => g.id));
+                              const steps = groups.map((g) => ({
+                                id: g.id,
+                                title: g.title,
+                                items: g.items,
+                                fields: selectedLevel.fields.filter(
+                                  (f) => f.milestone === g.id,
+                                ),
+                              }));
+                              const rest = selectedLevel.fields.filter(
+                                (f) => !ids.has(f.milestone),
+                              );
+                              if (rest.length || steps.length === 0)
+                                steps.push({
+                                  id: "submit",
+                                  title: "Submission details",
+                                  items: [],
+                                  fields: rest,
+                                });
+                              const cur = Math.min(
+                                levelStepById[lvlId] || 0,
+                                steps.length - 1,
+                              );
+                              const go = (i) => {
+                                setLevelStepById((m) => ({ ...m, [lvlId]: i }));
+                                document
+                                  .getElementById("lvl-steps")
+                                  ?.scrollIntoView({
+                                    behavior: "smooth",
+                                    block: "start",
+                                  });
+                              };
+                              const stepHasError = (st) =>
+                                st.fields.some((f) => levelErrors[f.key]) ||
+                                (levelErrors._checks && st.items.length > 0);
+                              const step = steps[cur];
+                              const last = cur === steps.length - 1;
+                              const doneCount = (st) =>
+                                st.items.filter((r) =>
+                                  checked.includes(r.index),
+                                ).length;
+                              return (
+                                <div
+                                  id="lvl-steps"
+                                  className="scroll-mt-24 space-y-5"
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="db-eyebrow">
+                                      Step {cur + 1} of {steps.length} ·{" "}
+                                      {checked.length} checklist item
+                                      {checked.length === 1 ? "" : "s"} selected
+                                    </span>
+                                    {selectedLevel.status === "current" &&
+                                      selectedLevel.requirements.length > 0 && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleCheckAll(
+                                              lvlId,
+                                              selectedLevel.requirements.length,
+                                            )
+                                          }
+                                          className="text-primary font-mono text-[11px] font-semibold underline"
+                                        >
+                                          Mark all checked
+                                        </button>
+                                      )}
+                                  </div>
+                                  <div
+                                    className="flex gap-2 overflow-x-auto pb-1"
+                                    role="tablist"
+                                    aria-label="Milestones"
+                                  >
+                                    {steps.map((st, i) => {
+                                      const complete =
+                                        st.items.length > 0 &&
+                                        doneCount(st) === st.items.length;
+                                      return (
+                                        <button
+                                          key={st.id}
+                                          type="button"
+                                          role="tab"
+                                          aria-selected={i === cur}
+                                          onClick={() => go(i)}
+                                          className={cn(
+                                            "shrink-0 rounded-full border px-3.5 py-1.5 font-mono text-[11px] font-semibold transition-colors",
+                                            i === cur
+                                              ? "border-primary bg-primary text-void"
+                                              : stepHasError(st)
+                                                ? "border-error text-error"
+                                                : "border-border text-primary hover:border-secondary",
+                                          )}
+                                        >
+                                          {st.id === "all"
+                                            ? "Checklist"
+                                            : st.id === "submit"
+                                              ? "Submit"
+                                              : st.id}
+                                          {st.items.length > 0 &&
+                                            ` · ${doneCount(st)}/${st.items.length}`}
+                                          {complete && " ✓"}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                  {cur === 0 && (
+                                    <div className="mt-4">
+                                      <DemoVideo
+                                        url={
+                                          levelDefs.find(
+                                            (d) =>
+                                              d.id === selectedLevel.levelId,
+                                          )?.demoVideoUrl ||
+                                          DEMO_VIDEOS.levels[
+                                            selectedLevel.levelId
+                                          ]
+                                        }
+                                        eyebrow={`Level 0${selectedLevel.levelId} walkthrough`}
+                                        title={`How to complete ${selectedLevel.name}`}
+                                        description="What this level asks for and how to submit it for review."
+                                      />
+                                    </div>
+                                  )}
+                                  {levelErrors._checks && (
+                                    <p
+                                      className="text-error text-xs"
+                                      role="alert"
+                                    >
+                                      {levelErrors._checks}
+                                    </p>
+                                  )}
 
-                          {selectedLevel.status === "current" &&
-                            (isTeamMember ? (
-                              <p className="rounded-[12px] border border-border bg-neutral px-4 py-3 text-xs text-muted">
-                                Viewing as{" "}
-                                <strong className="text-primary">
-                                  Team Member
-                                </strong>{" "}
-                                — only the project founder can submit milestone
-                                gates.
-                              </p>
-                            ) : (
-                              <button
-                                type="submit"
-                                disabled={levelSubmitting}
-                                className="db-btn db-btn-primary"
-                              >
-                                {levelSubmitting
-                                  ? "Submitting…"
-                                  : `Submit Level 0${selectedLevel.levelId} for MST review →`}
-                              </button>
-                            ))}
-                        </form>
-                      </section>
-                    </div>
-                  </div>
-                )}
+                                  <div className="border-border bg-neutral rounded-[12px] border p-5 sm:p-6">
+                                    <div className="border-border text-primary border-b pb-3 text-sm font-semibold">
+                                      {st_label(step)}
+                                    </div>
+                                    {step.items.length > 0 && (
+                                      <ul className="mt-3.5 space-y-3">
+                                        {step.items.map((req) => (
+                                          <li key={req.index}>
+                                            <label className="text-primary flex cursor-pointer items-start gap-3 text-xs leading-5">
+                                              <input
+                                                type="checkbox"
+                                                checked={checked.includes(
+                                                  req.index,
+                                                )}
+                                                disabled={
+                                                  selectedLevel.status !==
+                                                  "current"
+                                                }
+                                                onChange={() =>
+                                                  handleToggleCheck(
+                                                    lvlId,
+                                                    req.index,
+                                                  )
+                                                }
+                                                className="border-border accent-primary mt-0.5 h-4 w-4 shrink-0 rounded"
+                                              />
+                                              <span className="min-w-0 flex-1 break-words">
+                                                {req.text}
+                                              </span>
+                                            </label>
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    )}
+                                    {step.fields.length > 0 && (
+                                      <div className="mt-5 space-y-4">
+                                        <span className="db-eyebrow block">
+                                          Proof for{" "}
+                                          {step.id === "submit" ||
+                                          step.id === "all"
+                                            ? "this level"
+                                            : step.id}
+                                        </span>
+                                        {step.fields.map(renderField)}
+                                      </div>
+                                    )}
+                                    {selectedLevel.fields.length === 0 &&
+                                      last && (
+                                        <p className="text-muted mt-4 text-xs">
+                                          Loading form fields…
+                                        </p>
+                                      )}
+                                  </div>
 
-                {/* TAB 3: PROFILE */}
-                {activeTab === "gtm" && (
-                  <div className="space-y-6">
-                    <section>
-                      <h1 className="db-title">
-                        Founder profile
-                      </h1>
-                      <p className="mt-1.5 text-sm text-muted">
-                        Your linked builder profile, banking details, and public
-                        product links.
-                      </p>
-                    </section>
-
-                    <div className="grid items-start gap-6 lg:grid-cols-12">
-                      <div className="space-y-6 lg:col-span-5">
-                        <section className="rounded-[12px] border border-border bg-surface p-5 sm:p-6">
-                          <span className="db-eyebrow">
-                            Builder profile
-                          </span>
-                          <div className="mt-4 space-y-3 text-xs">
-                            <div className="flex justify-between gap-2 border-b border-border pb-2">
-                              <span className="text-muted">Builder ID</span>
-                              <span className="font-mono font-semibold text-primary">
-                                {project.builderId ||
-                                  project.profile?.builderId ||
-                                  "—"}
-                              </span>
-                            </div>
-                            <div className="flex justify-between gap-2 border-b border-border pb-2">
-                              <span className="text-muted">Founder</span>
-                              <span className="font-semibold text-primary">
-                                {project.founderName}
-                              </span>
-                            </div>
-                            <div className="flex justify-between gap-2 border-b border-border pb-2">
-                              <span className="text-muted">Email</span>
-                              <span className="font-mono text-primary">
-                                {project.founderEmail}
-                              </span>
-                            </div>
-                            <div className="flex justify-between gap-2 border-b border-border pb-2">
-                              <span className="text-muted">Category</span>
-                              <span className="text-primary">
-                                {project.category || "Not specified"}
-                              </span>
-                            </div>
-                            <div className="flex justify-between gap-2 border-b border-border pb-2">
-                              <span className="text-muted">GitHub Repo</span>
-                              <span className="truncate font-mono text-primary">
-                                {project.githubRepoUrl || "Not linked"}
-                              </span>
-                            </div>
-                            <div className="flex justify-between gap-2 border-b border-border pb-2">
-                              <span className="text-muted">Live App</span>
-                              <span className="truncate font-mono text-primary">
-                                {project.liveApplicationUrl || "Not linked"}
-                              </span>
-                            </div>
-                            <div className="flex justify-between gap-2">
-                              <span className="text-muted">
-                                Testnet Contract
-                              </span>
-                              <span className="font-mono text-primary">
-                                {maskWalletOrId(
-                                  project.mstTestnetContractAddress,
-                                )}
-                              </span>
-                            </div>
-                          </div>
+                                  <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <button
+                                      type="button"
+                                      className="db-btn"
+                                      disabled={cur === 0}
+                                      onClick={() => go(cur - 1)}
+                                    >
+                                      ← Back
+                                    </button>
+                                    {!last ? (
+                                      <button
+                                        type="button"
+                                        className="db-btn db-btn-primary"
+                                        onClick={() => go(cur + 1)}
+                                      >
+                                        Next: {st_label(steps[cur + 1])} →
+                                      </button>
+                                    ) : (
+                                      <>
+                                        {selectedLevel.status === "current" &&
+                                          (isTeamMember ? (
+                                            <p className="border-border bg-neutral text-muted rounded-[12px] border px-4 py-3 text-xs">
+                                              Viewing as{" "}
+                                              <strong className="text-primary">
+                                                Team Member
+                                              </strong>{" "}
+                                              — only the project founder can
+                                              submit milestone gates.
+                                            </p>
+                                          ) : (
+                                            <button
+                                              type="submit"
+                                              disabled={levelSubmitting}
+                                              className="db-btn db-btn-primary"
+                                            >
+                                              {levelSubmitting
+                                                ? "Submitting…"
+                                                : `Submit Level 0${selectedLevel.levelId} for MST review →`}
+                                            </button>
+                                          ))}
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })()}
+                          </form>
                         </section>
+                      </div>
+                    </div>
+                  )}
 
-                        {!isTeamMember && (
-                          <section className="rounded-[12px] border border-border bg-surface p-5 sm:p-6">
-                            <span className="db-eyebrow">
-                              Payout details
-                            </span>
-                          <p className="mt-1 text-xs text-muted">
-                            Stored securely in your builder profile for grant
-                            payouts.
+                  {/* TAB 3: PROFILE */}
+                  {activeTab === "gtm" && (
+                    <div className="space-y-6">
+                      <section>
+                        <h1 className="db-title">Founder profile</h1>
+                        <p className="text-muted mt-1.5 text-sm">
+                          Your linked builder profile, banking details, and
+                          public product links.
+                        </p>
+                      </section>
+
+                      <div className="grid items-start gap-6 lg:grid-cols-12">
+                        <div className="space-y-6 lg:col-span-5">
+                          <section className="border-border bg-surface rounded-[12px] border p-5 sm:p-6">
+                            <span className="db-eyebrow">Builder profile</span>
+                            <div className="mt-4 space-y-3 text-xs">
+                              <div className="border-border flex justify-between gap-2 border-b pb-2">
+                                <span className="text-muted">Builder ID</span>
+                                <span className="text-primary font-mono font-semibold">
+                                  {project.builderId ||
+                                    project.profile?.builderId ||
+                                    "—"}
+                                </span>
+                              </div>
+                              <div className="border-border flex justify-between gap-2 border-b pb-2">
+                                <span className="text-muted">Founder</span>
+                                <span className="text-primary font-semibold">
+                                  {project.founderName}
+                                </span>
+                              </div>
+                              <div className="border-border flex justify-between gap-2 border-b pb-2">
+                                <span className="text-muted">Email</span>
+                                <span className="text-primary font-mono">
+                                  {project.founderEmail}
+                                </span>
+                              </div>
+                              <div className="border-border flex justify-between gap-2 border-b pb-2">
+                                <span className="text-muted">Category</span>
+                                <span className="text-primary">
+                                  {project.category || "Not specified"}
+                                </span>
+                              </div>
+                              <div className="border-border flex justify-between gap-2 border-b pb-2">
+                                <span className="text-muted">GitHub Repo</span>
+                                <span className="text-primary truncate font-mono">
+                                  {project.githubRepoUrl || "Not linked"}
+                                </span>
+                              </div>
+                              <div className="border-border flex justify-between gap-2 border-b pb-2">
+                                <span className="text-muted">Live App</span>
+                                <span className="text-primary truncate font-mono">
+                                  {project.liveApplicationUrl || "Not linked"}
+                                </span>
+                              </div>
+                              <div className="flex justify-between gap-2">
+                                <span className="text-muted">
+                                  Testnet Contract
+                                </span>
+                                <span className="text-primary font-mono">
+                                  {maskWalletOrId(
+                                    project.mstTestnetContractAddress,
+                                  )}
+                                </span>
+                              </div>
+                            </div>
+                          </section>
+
+                          {!isTeamMember && (
+                            <section className="border-border bg-surface rounded-[12px] border p-5 sm:p-6">
+                              <span className="db-eyebrow">Payout details</span>
+                              <p className="text-muted mt-1 text-xs">
+                                Stored securely in your builder profile for
+                                grant payouts.
+                              </p>
+
+                              {bankErrors._submit && (
+                                <p
+                                  className="border-rose-soft/60 bg-rose-soft/15 text-error mt-3 rounded-md border p-3 text-xs"
+                                  role="alert"
+                                >
+                                  {bankErrors._submit}
+                                </p>
+                              )}
+
+                              <form
+                                onSubmit={handleSaveBankDetails}
+                                noValidate
+                                className="mt-4 space-y-3.5"
+                              >
+                                <div>
+                                  <label
+                                    htmlFor="bank-holder"
+                                    className="text-primary block text-xs font-semibold"
+                                  >
+                                    Account holder name
+                                  </label>
+                                  <input
+                                    id="bank-holder"
+                                    type="text"
+                                    value={bankForm.accountHolderName}
+                                    onChange={(e) =>
+                                      setBankForm((p) => ({
+                                        ...p,
+                                        accountHolderName: e.target.value,
+                                      }))
+                                    }
+                                    placeholder="Ada Lovelace"
+                                    className="db-input mt-1.5 w-full"
+                                  />
+                                  {bankErrors.accountHolderName && (
+                                    <p
+                                      className="text-error mt-1 text-xs"
+                                      role="alert"
+                                    >
+                                      {bankErrors.accountHolderName}
+                                    </p>
+                                  )}
+                                </div>
+
+                                <div>
+                                  <label
+                                    htmlFor="bank-number"
+                                    className="text-primary block text-xs font-semibold"
+                                  >
+                                    Account number
+                                  </label>
+                                  <input
+                                    id="bank-number"
+                                    type="text"
+                                    inputMode="numeric"
+                                    value={bankForm.accountNumber}
+                                    onChange={(e) =>
+                                      setBankForm((p) => ({
+                                        ...p,
+                                        accountNumber: e.target.value,
+                                      }))
+                                    }
+                                    placeholder="123456789012"
+                                    className="db-input mt-1.5 w-full font-mono"
+                                  />
+                                  {bankErrors.accountNumber && (
+                                    <p
+                                      className="text-error mt-1 text-xs"
+                                      role="alert"
+                                    >
+                                      {bankErrors.accountNumber}
+                                    </p>
+                                  )}
+                                </div>
+
+                                <div>
+                                  <label
+                                    htmlFor="bank-ifsc"
+                                    className="text-primary block text-xs font-semibold"
+                                  >
+                                    IFSC code
+                                  </label>
+                                  <input
+                                    id="bank-ifsc"
+                                    type="text"
+                                    value={bankForm.ifscCode}
+                                    onChange={(e) =>
+                                      setBankForm((p) => ({
+                                        ...p,
+                                        ifscCode: e.target.value.toUpperCase(),
+                                      }))
+                                    }
+                                    placeholder="SBIN0001234"
+                                    className="db-input mt-1.5 w-full font-mono uppercase"
+                                  />
+                                  {bankErrors.ifscCode && (
+                                    <p
+                                      className="text-error mt-1 text-xs"
+                                      role="alert"
+                                    >
+                                      {bankErrors.ifscCode}
+                                    </p>
+                                  )}
+                                </div>
+
+                                <div>
+                                  <label
+                                    htmlFor="bank-name"
+                                    className="text-primary block text-xs font-semibold"
+                                  >
+                                    Bank name
+                                  </label>
+                                  <input
+                                    id="bank-name"
+                                    type="text"
+                                    value={bankForm.bankName}
+                                    onChange={(e) =>
+                                      setBankForm((p) => ({
+                                        ...p,
+                                        bankName: e.target.value,
+                                      }))
+                                    }
+                                    placeholder="State Bank of India"
+                                    className="db-input mt-1.5 w-full"
+                                  />
+                                  {bankErrors.bankName && (
+                                    <p
+                                      className="text-error mt-1 text-xs"
+                                      role="alert"
+                                    >
+                                      {bankErrors.bankName}
+                                    </p>
+                                  )}
+                                </div>
+
+                                <div>
+                                  <label
+                                    htmlFor="bank-branch"
+                                    className="text-primary block text-xs font-semibold"
+                                  >
+                                    Branch name
+                                  </label>
+                                  <input
+                                    id="bank-branch"
+                                    type="text"
+                                    value={bankForm.branchName}
+                                    onChange={(e) =>
+                                      setBankForm((p) => ({
+                                        ...p,
+                                        branchName: e.target.value,
+                                      }))
+                                    }
+                                    placeholder="Pune Main Branch"
+                                    className="db-input mt-1.5 w-full"
+                                  />
+                                  {bankErrors.branchName && (
+                                    <p
+                                      className="text-error mt-1 text-xs"
+                                      role="alert"
+                                    >
+                                      {bankErrors.branchName}
+                                    </p>
+                                  )}
+                                </div>
+
+                                <div>
+                                  <label
+                                    htmlFor="bank-wallet"
+                                    className="text-primary block text-xs font-semibold"
+                                  >
+                                    Wallet address
+                                  </label>
+                                  <input
+                                    id="bank-wallet"
+                                    type="text"
+                                    value={bankForm.walletAddress}
+                                    onChange={(e) =>
+                                      setBankForm((p) => ({
+                                        ...p,
+                                        walletAddress: e.target.value,
+                                      }))
+                                    }
+                                    placeholder="0x775b29847a3d61E1d9102e8974013522a4EFBE2F"
+                                    className="db-input mt-1.5 w-full font-mono"
+                                  />
+                                  {bankErrors.walletAddress && (
+                                    <p
+                                      className="text-error mt-1 text-xs"
+                                      role="alert"
+                                    >
+                                      {bankErrors.walletAddress}
+                                    </p>
+                                  )}
+                                </div>
+
+                                <button
+                                  type="submit"
+                                  disabled={bankSaving}
+                                  className="db-btn db-btn-primary"
+                                >
+                                  {bankSaving
+                                    ? bankSaved
+                                      ? "Updating banking details…"
+                                      : "Saving banking details…"
+                                    : bankSaved
+                                      ? "Update banking details →"
+                                      : "Save banking details →"}
+                                </button>
+                              </form>
+                            </section>
+                          )}
+                        </div>
+
+                        <section className="border-border bg-surface rounded-[12px] border p-5 sm:p-6 lg:col-span-7">
+                          <h2 className="text-primary text-base font-semibold">
+                            Edit founder profile
+                          </h2>
+                          <p className="text-muted mt-1 text-xs">
+                            Shown on your builder profile.
                           </p>
 
-                          {bankErrors._submit && (
+                          {profileErrors._submit && (
                             <p
-                              className="mt-3 rounded-md border border-rose-soft/60 bg-rose-soft/15 p-3 text-xs text-error"
+                              className="border-rose-soft/60 bg-rose-soft/15 text-error mt-3 rounded-md border p-3 text-xs"
                               role="alert"
                             >
-                              {bankErrors._submit}
+                              {profileErrors._submit}
                             </p>
                           )}
 
                           <form
-                            onSubmit={handleSaveBankDetails}
+                            onSubmit={handleSaveProfile}
                             noValidate
-                            className="mt-4 space-y-3.5"
+                            className="mt-5 grid gap-4 sm:grid-cols-2"
                           >
                             <div>
                               <label
-                                htmlFor="bank-holder"
-                                className="block text-xs font-semibold text-primary"
+                                htmlFor="prof-fullname"
+                                className="text-primary block text-xs font-semibold"
                               >
-                                Account holder name
+                                Full name <span className="text-error">*</span>
                               </label>
                               <input
-                                id="bank-holder"
+                                id="prof-fullname"
                                 type="text"
-                                value={bankForm.accountHolderName}
+                                value={profileForm.fullName}
                                 onChange={(e) =>
-                                  setBankForm((p) => ({
+                                  setProfileForm((p) => ({
                                     ...p,
-                                    accountHolderName: e.target.value,
+                                    fullName: e.target.value,
                                   }))
                                 }
                                 placeholder="Ada Lovelace"
                                 className="db-input mt-1.5 w-full"
                               />
-                              {bankErrors.accountHolderName && (
+                              {profileErrors.fullName && (
                                 <p
-                                  className="mt-1 text-xs text-error"
+                                  className="text-error mt-1 text-xs"
                                   role="alert"
                                 >
-                                  {bankErrors.accountHolderName}
+                                  {profileErrors.fullName}
                                 </p>
                               )}
                             </div>
 
                             <div>
                               <label
-                                htmlFor="bank-number"
-                                className="block text-xs font-semibold text-primary"
+                                htmlFor="prof-phone"
+                                className="text-primary block text-xs font-semibold"
                               >
-                                Account number
+                                Phone
                               </label>
                               <input
-                                id="bank-number"
-                                type="text"
-                                inputMode="numeric"
-                                value={bankForm.accountNumber}
+                                id="prof-phone"
+                                type="tel"
+                                value={profileForm.phone}
                                 onChange={(e) =>
-                                  setBankForm((p) => ({
+                                  setProfileForm((p) => ({
                                     ...p,
-                                    accountNumber: e.target.value,
+                                    phone: e.target.value,
                                   }))
                                 }
-                                placeholder="123456789012"
-                                className="db-input mt-1.5 w-full font-mono"
-                              />
-                              {bankErrors.accountNumber && (
-                                <p
-                                  className="mt-1 text-xs text-error"
-                                  role="alert"
-                                >
-                                  {bankErrors.accountNumber}
-                                </p>
-                              )}
-                            </div>
-
-                            <div>
-                              <label
-                                htmlFor="bank-ifsc"
-                                className="block text-xs font-semibold text-primary"
-                              >
-                                IFSC code
-                              </label>
-                              <input
-                                id="bank-ifsc"
-                                type="text"
-                                value={bankForm.ifscCode}
-                                onChange={(e) =>
-                                  setBankForm((p) => ({
-                                    ...p,
-                                    ifscCode: e.target.value.toUpperCase(),
-                                  }))
-                                }
-                                placeholder="SBIN0001234"
-                                className="db-input mt-1.5 w-full font-mono uppercase"
-                              />
-                              {bankErrors.ifscCode && (
-                                <p
-                                  className="mt-1 text-xs text-error"
-                                  role="alert"
-                                >
-                                  {bankErrors.ifscCode}
-                                </p>
-                              )}
-                            </div>
-
-                            <div>
-                              <label
-                                htmlFor="bank-name"
-                                className="block text-xs font-semibold text-primary"
-                              >
-                                Bank name
-                              </label>
-                              <input
-                                id="bank-name"
-                                type="text"
-                                value={bankForm.bankName}
-                                onChange={(e) =>
-                                  setBankForm((p) => ({
-                                    ...p,
-                                    bankName: e.target.value,
-                                  }))
-                                }
-                                placeholder="State Bank of India"
+                                placeholder="Enter phone number"
                                 className="db-input mt-1.5 w-full"
                               />
-                              {bankErrors.bankName && (
+                              {profileErrors.phone && (
                                 <p
-                                  className="mt-1 text-xs text-error"
+                                  className="text-error mt-1 text-xs"
                                   role="alert"
                                 >
-                                  {bankErrors.bankName}
+                                  {profileErrors.phone}
                                 </p>
                               )}
                             </div>
 
-                            <div>
+                            <div className="sm:col-span-2">
                               <label
-                                htmlFor="bank-branch"
-                                className="block text-xs font-semibold text-primary"
+                                htmlFor="prof-avatar"
+                                className="text-primary block text-xs font-semibold"
                               >
-                                Branch name
+                                Profile picture URL
                               </label>
                               <input
-                                id="bank-branch"
-                                type="text"
-                                value={bankForm.branchName}
+                                id="prof-avatar"
+                                type="url"
+                                value={profileForm.profilePictureUrl}
                                 onChange={(e) =>
-                                  setBankForm((p) => ({
+                                  setProfileForm((p) => ({
                                     ...p,
-                                    branchName: e.target.value,
+                                    profilePictureUrl: e.target.value,
                                   }))
                                 }
-                                placeholder="Pune Main Branch"
+                                placeholder="https://example.com/avatar.png"
                                 className="db-input mt-1.5 w-full"
                               />
-                              {bankErrors.branchName && (
+                              {profileErrors.profilePictureUrl && (
                                 <p
-                                  className="mt-1 text-xs text-error"
+                                  className="text-error mt-1 text-xs"
                                   role="alert"
                                 >
-                                  {bankErrors.branchName}
+                                  {profileErrors.profilePictureUrl}
                                 </p>
                               )}
                             </div>
 
                             <div>
                               <label
-                                htmlFor="bank-wallet"
-                                className="block text-xs font-semibold text-primary"
+                                htmlFor="prof-city"
+                                className="text-primary block text-xs font-semibold"
                               >
-                                Wallet address
+                                City
                               </label>
                               <input
-                                id="bank-wallet"
+                                id="prof-city"
                                 type="text"
-                                value={bankForm.walletAddress}
+                                value={profileForm.city}
                                 onChange={(e) =>
-                                  setBankForm((p) => ({
+                                  setProfileForm((p) => ({
                                     ...p,
-                                    walletAddress: e.target.value,
+                                    city: e.target.value,
                                   }))
                                 }
-                                placeholder="0x775b29847a3d61E1d9102e8974013522a4EFBE2F"
-                                className="db-input mt-1.5 w-full font-mono"
+                                placeholder="Pune"
+                                className="db-input mt-1.5 w-full"
                               />
-                              {bankErrors.walletAddress && (
+                            </div>
+
+                            <div>
+                              <label
+                                htmlFor="prof-country"
+                                className="text-primary block text-xs font-semibold"
+                              >
+                                Country
+                              </label>
+                              <input
+                                id="prof-country"
+                                type="text"
+                                value={profileForm.country}
+                                onChange={(e) =>
+                                  setProfileForm((p) => ({
+                                    ...p,
+                                    country: e.target.value,
+                                  }))
+                                }
+                                placeholder="India"
+                                className="db-input mt-1.5 w-full"
+                              />
+                            </div>
+
+                            <div className="sm:col-span-2">
+                              <label
+                                htmlFor="prof-skills"
+                                className="text-primary block text-xs font-semibold"
+                              >
+                                Skills (comma-separated)
+                              </label>
+                              <input
+                                id="prof-skills"
+                                type="text"
+                                value={profileForm.skills}
+                                onChange={(e) =>
+                                  setProfileForm((p) => ({
+                                    ...p,
+                                    skills: e.target.value,
+                                  }))
+                                }
+                                placeholder="Solidity, React, Product"
+                                className="db-input mt-1.5 w-full"
+                              />
+                              {profileErrors.skills && (
                                 <p
-                                  className="mt-1 text-xs text-error"
+                                  className="text-error mt-1 text-xs"
                                   role="alert"
                                 >
-                                  {bankErrors.walletAddress}
+                                  {profileErrors.skills}
                                 </p>
                               )}
                             </div>
 
-                            <button
-                              type="submit"
-                              disabled={bankSaving}
-                              className="db-btn db-btn-primary"
-                            >
-                              {bankSaving
-                                ? bankSaved
-                                  ? "Updating banking details…"
-                                  : "Saving banking details…"
-                                : bankSaved
-                                  ? "Update banking details →"
-                                  : "Save banking details →"}
-                            </button>
-                          </form>
-                          </section>
-                        )}
-                      </div>
-
-                      <section className="rounded-[12px] border border-border bg-surface p-5 sm:p-6 lg:col-span-7">
-                        <h2 className="text-base font-semibold text-primary">
-                          Edit founder profile
-                        </h2>
-                        <p className="mt-1 text-xs text-muted">
-                          Shown on your builder profile.
-                        </p>
-
-                        {profileErrors._submit && (
-                          <p
-                            className="mt-3 rounded-md border border-rose-soft/60 bg-rose-soft/15 p-3 text-xs text-error"
-                            role="alert"
-                          >
-                            {profileErrors._submit}
-                          </p>
-                        )}
-
-                        <form
-                          onSubmit={handleSaveProfile}
-                          noValidate
-                          className="mt-5 grid gap-4 sm:grid-cols-2"
-                        >
-                          <div>
-                            <label
-                              htmlFor="prof-fullname"
-                              className="block text-xs font-semibold text-primary"
-                            >
-                              Full name <span className="text-error">*</span>
-                            </label>
-                            <input
-                              id="prof-fullname"
-                              type="text"
-                              value={profileForm.fullName}
-                              onChange={(e) =>
-                                setProfileForm((p) => ({
-                                  ...p,
-                                  fullName: e.target.value,
-                                }))
-                              }
-                              placeholder="Ada Lovelace"
-                              className="db-input mt-1.5 w-full"
-                            />
-                            {profileErrors.fullName && (
-                              <p className="mt-1 text-xs text-error" role="alert">
-                                {profileErrors.fullName}
-                              </p>
-                            )}
-                          </div>
-
-                          <div>
-                            <label
-                              htmlFor="prof-phone"
-                              className="block text-xs font-semibold text-primary"
-                            >
-                              Phone
-                            </label>
-                            <input
-                              id="prof-phone"
-                              type="tel"
-                              value={profileForm.phone}
-                              onChange={(e) =>
-                                setProfileForm((p) => ({
-                                  ...p,
-                                  phone: e.target.value,
-                                }))
-                              }
-                              placeholder="Enter phone number"
-                              className="db-input mt-1.5 w-full"
-                            />
-                            {profileErrors.phone && (
-                              <p className="mt-1 text-xs text-error" role="alert">
-                                {profileErrors.phone}
-                              </p>
-                            )}
-                          </div>
-
-                          <div className="sm:col-span-2">
-                            <label
-                              htmlFor="prof-avatar"
-                              className="block text-xs font-semibold text-primary"
-                            >
-                              Profile picture URL
-                            </label>
-                            <input
-                              id="prof-avatar"
-                              type="url"
-                              value={profileForm.profilePictureUrl}
-                              onChange={(e) =>
-                                setProfileForm((p) => ({
-                                  ...p,
-                                  profilePictureUrl: e.target.value,
-                                }))
-                              }
-                              placeholder="https://example.com/avatar.png"
-                              className="db-input mt-1.5 w-full"
-                            />
-                            {profileErrors.profilePictureUrl && (
-                              <p className="mt-1 text-xs text-error" role="alert">
-                                {profileErrors.profilePictureUrl}
-                              </p>
-                            )}
-                          </div>
-
-                          <div>
-                            <label
-                              htmlFor="prof-city"
-                              className="block text-xs font-semibold text-primary"
-                            >
-                              City
-                            </label>
-                            <input
-                              id="prof-city"
-                              type="text"
-                              value={profileForm.city}
-                              onChange={(e) =>
-                                setProfileForm((p) => ({
-                                  ...p,
-                                  city: e.target.value,
-                                }))
-                              }
-                              placeholder="Pune"
-                              className="db-input mt-1.5 w-full"
-                            />
-                          </div>
-
-                          <div>
-                            <label
-                              htmlFor="prof-country"
-                              className="block text-xs font-semibold text-primary"
-                            >
-                              Country
-                            </label>
-                            <input
-                              id="prof-country"
-                              type="text"
-                              value={profileForm.country}
-                              onChange={(e) =>
-                                setProfileForm((p) => ({
-                                  ...p,
-                                  country: e.target.value,
-                                }))
-                              }
-                              placeholder="India"
-                              className="db-input mt-1.5 w-full"
-                            />
-                          </div>
-
-                          <div className="sm:col-span-2">
-                            <label
-                              htmlFor="prof-skills"
-                              className="block text-xs font-semibold text-primary"
-                            >
-                              Skills (comma-separated)
-                            </label>
-                            <input
-                              id="prof-skills"
-                              type="text"
-                              value={profileForm.skills}
-                              onChange={(e) =>
-                                setProfileForm((p) => ({
-                                  ...p,
-                                  skills: e.target.value,
-                                }))
-                              }
-                              placeholder="Solidity, React, Product"
-                              className="db-input mt-1.5 w-full"
-                            />
-                            {profileErrors.skills && (
-                              <p className="mt-1 text-xs text-error" role="alert">
-                                {profileErrors.skills}
-                              </p>
-                            )}
-                          </div>
-
-                          <div className="sm:col-span-2">
-                            <div className="flex items-center justify-between">
-                              <label
-                                htmlFor="prof-bio"
-                                className="block text-xs font-semibold text-primary"
-                              >
-                                Bio
-                              </label>
-                              <span className="font-mono text-[11px] text-muted tabular-nums">
-                                {profileForm.bio.length}/500
-                              </span>
-                            </div>
-                            <textarea
-                              id="prof-bio"
-                              rows={2}
-                              value={profileForm.bio}
-                              onChange={(e) =>
-                                setProfileForm((p) => ({
-                                  ...p,
-                                  bio: e.target.value,
-                                }))
-                              }
-                              placeholder="Full-stack developer building DeFi tools on MST Blockchain."
-                              className="db-textarea mt-1.5"
-                            />
-                            {profileErrors.bio && (
-                              <p className="mt-1 text-xs text-error" role="alert">
-                                {profileErrors.bio}
-                              </p>
-                            )}
-                          </div>
-
-                          <div className="sm:col-span-2">
-                            <div className="flex items-center justify-between">
-                              <label
-                                htmlFor="prof-experience"
-                                className="block text-xs font-semibold text-primary"
-                              >
-                                Experience
-                              </label>
-                              <span className="font-mono text-[11px] text-muted tabular-nums">
-                                {profileForm.experience.length}/2000
-                              </span>
-                            </div>
-                            <textarea
-                              id="prof-experience"
-                              rows={3}
-                              value={profileForm.experience}
-                              onChange={(e) =>
-                                setProfileForm((p) => ({
-                                  ...p,
-                                  experience: e.target.value,
-                                }))
-                              }
-                              placeholder="B.Tech CS; 3 years building fintech and Web3 infrastructure."
-                              className="db-textarea mt-1.5"
-                            />
-                            {profileErrors.experience && (
-                              <p className="mt-1 text-xs text-error" role="alert">
-                                {profileErrors.experience}
-                              </p>
-                            )}
-                          </div>
-
-                          <div>
-                            <label
-                              htmlFor="prof-linkedin"
-                              className="block text-xs font-semibold text-primary"
-                            >
-                              LinkedIn URL
-                            </label>
-                            <input
-                              id="prof-linkedin"
-                              type="url"
-                              value={profileForm.linkedinUrl}
-                              onChange={(e) =>
-                                setProfileForm((p) => ({
-                                  ...p,
-                                  linkedinUrl: e.target.value,
-                                }))
-                              }
-                              placeholder="https://linkedin.com/in/ada"
-                              className="db-input mt-1.5 w-full"
-                            />
-                            {profileErrors.linkedinUrl && (
-                              <p className="mt-1 text-xs text-error" role="alert">
-                                {profileErrors.linkedinUrl}
-                              </p>
-                            )}
-                          </div>
-
-                          <div>
-                            <label
-                              htmlFor="prof-x"
-                              className="block text-xs font-semibold text-primary"
-                            >
-                              X (Twitter) URL
-                            </label>
-                            <input
-                              id="prof-x"
-                              type="url"
-                              value={profileForm.xUrl}
-                              onChange={(e) =>
-                                setProfileForm((p) => ({
-                                  ...p,
-                                  xUrl: e.target.value,
-                                }))
-                              }
-                              placeholder="https://x.com/ada"
-                              className="db-input mt-1.5 w-full"
-                            />
-                            {profileErrors.xUrl && (
-                              <p className="mt-1 text-xs text-error" role="alert">
-                                {profileErrors.xUrl}
-                              </p>
-                            )}
-                          </div>
-
-                          <div>
-                            <label
-                              htmlFor="prof-github"
-                              className="block text-xs font-semibold text-primary"
-                            >
-                              GitHub URL
-                            </label>
-                            <input
-                              id="prof-github"
-                              type="url"
-                              value={profileForm.githubUrl}
-                              onChange={(e) =>
-                                setProfileForm((p) => ({
-                                  ...p,
-                                  githubUrl: e.target.value,
-                                }))
-                              }
-                              placeholder="https://github.com/ada"
-                              className="db-input mt-1.5 w-full"
-                            />
-                            {profileErrors.githubUrl && (
-                              <p className="mt-1 text-xs text-error" role="alert">
-                                {profileErrors.githubUrl}
-                              </p>
-                            )}
-                          </div>
-
-                          <div>
-                            <label
-                              htmlFor="prof-portfolio"
-                              className="block text-xs font-semibold text-primary"
-                            >
-                              Portfolio URL
-                            </label>
-                            <input
-                              id="prof-portfolio"
-                              type="url"
-                              value={profileForm.portfolioUrl}
-                              onChange={(e) =>
-                                setProfileForm((p) => ({
-                                  ...p,
-                                  portfolioUrl: e.target.value,
-                                }))
-                              }
-                              placeholder="https://ada.dev"
-                              className="db-input mt-1.5 w-full"
-                            />
-                            {profileErrors.portfolioUrl && (
-                              <p className="mt-1 text-xs text-error" role="alert">
-                                {profileErrors.portfolioUrl}
-                              </p>
-                            )}
-                          </div>
-
-                          <div className="sm:col-span-2">
-                            <button
-                              type="submit"
-                              disabled={profileSaving}
-                              className="db-btn db-btn-primary"
-                            >
-                              {profileSaving
-                                ? profileSaved
-                                  ? "Updating profile…"
-                                  : "Saving profile…"
-                                : profileSaved
-                                  ? "Update profile →"
-                                  : "Save founder profile →"}
-                            </button>
-                          </div>
-                        </form>
-                      </section>
-                    </div>
-                  </div>
-                )}
-
-                {/* TAB 4: VIEW TEAM & PROJECT */}
-                {activeTab === "team" && (
-                  <div className="space-y-6">
-                    <section>
-                      <h1 className="db-title">
-                        Team &amp; Project Overview
-                      </h1>
-                      <p className="mt-1.5 text-sm text-muted">
-                        Your team members and registered project.
-                      </p>
-                    </section>
-
-                    {teamRefreshError && (
-                      <p
-                        className="rounded-[12px] border border-rose-soft/60 bg-rose-soft/15 px-4 py-3 text-xs text-error"
-                        role="alert"
-                      >
-                        {teamRefreshError}
-                      </p>
-                    )}
-
-                    <div className="grid items-start gap-6 lg:grid-cols-12">
-                      {/* Team Details */}
-                      <section className="rounded-[12px] border border-border bg-surface p-5 sm:p-6 lg:col-span-5">
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="db-eyebrow">
-                            Team
-                          </span>
-                          {!isTeamMember &&
-                            (!editingTeam ? (
-                              <button
-                                type="button"
-                                onClick={openTeamEditor}
-                                className="inline-flex items-center rounded-full border border-border bg-neutral px-3 py-1 text-[11px] font-semibold text-primary transition-colors hover:border-primary pointer-coarse:min-h-11"
-                              >
-                                Edit team
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingTeam(false);
-                                  setTeamEditError("");
-                                }}
-                                className="inline-flex items-center rounded-full border border-border bg-neutral px-3 py-1 text-[11px] font-semibold text-muted transition-colors hover:text-primary"
-                              >
-                                Cancel
-                              </button>
-                            ))}
-                        </div>
-
-                        {editingTeam ? (
-                          <form
-                            onSubmit={handleUpdateTeam}
-                            className="mt-4 space-y-3.5 text-xs"
-                          >
-                            {teamEditError && (
-                              <p
-                                className="rounded-md border border-rose-soft/60 bg-rose-soft/15 p-2.5 text-xs text-error"
-                                role="alert"
-                              >
-                                {teamEditError}
-                              </p>
-                            )}
-
-                            <div>
-                              <label
-                                htmlFor="view-team-name"
-                                className="block font-semibold text-primary"
-                              >
-                                Team name *
-                              </label>
-                              <input
-                                id="view-team-name"
-                                type="text"
-                                value={editTeamName}
-                                onChange={(e) => setEditTeamName(e.target.value)}
-                                placeholder="Team Rocket"
-                                className="db-input mt-1 w-full"
-                              />
-                            </div>
-
-                            <div>
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-semibold text-primary">
-                                  Team members
+                            <div className="sm:col-span-2">
+                              <div className="flex items-center justify-between">
+                                <label
+                                  htmlFor="prof-bio"
+                                  className="text-primary block text-xs font-semibold"
+                                >
+                                  Bio
+                                </label>
+                                <span className="text-muted font-mono text-[11px] tabular-nums">
+                                  {profileForm.bio.length}/500
                                 </span>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setEditTeamMembersList((prev) => [
-                                      ...prev,
-                                      "",
-                                    ])
-                                  }
-                                  className="font-semibold text-accent hover:underline"
+                              </div>
+                              <textarea
+                                id="prof-bio"
+                                rows={2}
+                                value={profileForm.bio}
+                                onChange={(e) =>
+                                  setProfileForm((p) => ({
+                                    ...p,
+                                    bio: e.target.value,
+                                  }))
+                                }
+                                placeholder="Full-stack developer building DeFi tools on MST Blockchain."
+                                className="db-textarea mt-1.5"
+                              />
+                              {profileErrors.bio && (
+                                <p
+                                  className="text-error mt-1 text-xs"
+                                  role="alert"
                                 >
-                                  + Add member
-                                </button>
-                              </div>
-                              <div className="mt-2 space-y-2">
-                                {editTeamMembersList.map((member, idx) => (
-                                  <div
-                                    key={idx}
-                                    className="flex items-center gap-2"
-                                  >
-                                    <input
-                                      type="text"
-                                      value={member}
-                                      onChange={(e) => {
-                                        const val = e.target.value;
-                                        setEditTeamMembersList((prev) =>
-                                          prev.map((item, i) =>
-                                            i === idx ? val : item,
-                                          ),
-                                        );
-                                      }}
-                                      placeholder={`Member ${idx + 1} name`}
-                                      className="db-input flex-1"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setEditTeamMembersList((prev) =>
-                                          prev.length > 1
-                                            ? prev.filter((_, i) => i !== idx)
-                                            : [""],
-                                        )
-                                      }
-                                      className="inline-flex h-10 items-center rounded-md border border-border bg-neutral px-3 text-xs font-semibold text-muted hover:border-primary hover:text-primary"
-                                      aria-label={`Remove member ${idx + 1}`}
-                                    >
-                                      Remove
-                                    </button>
-                                  </div>
-                                ))}
-                              </div>
+                                  {profileErrors.bio}
+                                </p>
+                              )}
                             </div>
 
-                            <div className="flex flex-wrap gap-2 pt-1">
+                            <div className="sm:col-span-2">
+                              <div className="flex items-center justify-between">
+                                <label
+                                  htmlFor="prof-experience"
+                                  className="text-primary block text-xs font-semibold"
+                                >
+                                  Experience
+                                </label>
+                                <span className="text-muted font-mono text-[11px] tabular-nums">
+                                  {profileForm.experience.length}/2000
+                                </span>
+                              </div>
+                              <textarea
+                                id="prof-experience"
+                                rows={3}
+                                value={profileForm.experience}
+                                onChange={(e) =>
+                                  setProfileForm((p) => ({
+                                    ...p,
+                                    experience: e.target.value,
+                                  }))
+                                }
+                                placeholder="B.Tech CS; 3 years building fintech and Web3 infrastructure."
+                                className="db-textarea mt-1.5"
+                              />
+                              {profileErrors.experience && (
+                                <p
+                                  className="text-error mt-1 text-xs"
+                                  role="alert"
+                                >
+                                  {profileErrors.experience}
+                                </p>
+                              )}
+                            </div>
+
+                            <div>
+                              <label
+                                htmlFor="prof-linkedin"
+                                className="text-primary block text-xs font-semibold"
+                              >
+                                LinkedIn URL
+                              </label>
+                              <input
+                                id="prof-linkedin"
+                                type="url"
+                                value={profileForm.linkedinUrl}
+                                onChange={(e) =>
+                                  setProfileForm((p) => ({
+                                    ...p,
+                                    linkedinUrl: e.target.value,
+                                  }))
+                                }
+                                placeholder="https://linkedin.com/in/ada"
+                                className="db-input mt-1.5 w-full"
+                              />
+                              {profileErrors.linkedinUrl && (
+                                <p
+                                  className="text-error mt-1 text-xs"
+                                  role="alert"
+                                >
+                                  {profileErrors.linkedinUrl}
+                                </p>
+                              )}
+                            </div>
+
+                            <div>
+                              <label
+                                htmlFor="prof-x"
+                                className="text-primary block text-xs font-semibold"
+                              >
+                                X (Twitter) URL
+                              </label>
+                              <input
+                                id="prof-x"
+                                type="url"
+                                value={profileForm.xUrl}
+                                onChange={(e) =>
+                                  setProfileForm((p) => ({
+                                    ...p,
+                                    xUrl: e.target.value,
+                                  }))
+                                }
+                                placeholder="https://x.com/ada"
+                                className="db-input mt-1.5 w-full"
+                              />
+                              {profileErrors.xUrl && (
+                                <p
+                                  className="text-error mt-1 text-xs"
+                                  role="alert"
+                                >
+                                  {profileErrors.xUrl}
+                                </p>
+                              )}
+                            </div>
+
+                            <div>
+                              <label
+                                htmlFor="prof-github"
+                                className="text-primary block text-xs font-semibold"
+                              >
+                                GitHub URL
+                              </label>
+                              <input
+                                id="prof-github"
+                                type="url"
+                                value={profileForm.githubUrl}
+                                onChange={(e) =>
+                                  setProfileForm((p) => ({
+                                    ...p,
+                                    githubUrl: e.target.value,
+                                  }))
+                                }
+                                placeholder="https://github.com/ada"
+                                className="db-input mt-1.5 w-full"
+                              />
+                              {profileErrors.githubUrl && (
+                                <p
+                                  className="text-error mt-1 text-xs"
+                                  role="alert"
+                                >
+                                  {profileErrors.githubUrl}
+                                </p>
+                              )}
+                            </div>
+
+                            <div>
+                              <label
+                                htmlFor="prof-portfolio"
+                                className="text-primary block text-xs font-semibold"
+                              >
+                                Portfolio URL
+                              </label>
+                              <input
+                                id="prof-portfolio"
+                                type="url"
+                                value={profileForm.portfolioUrl}
+                                onChange={(e) =>
+                                  setProfileForm((p) => ({
+                                    ...p,
+                                    portfolioUrl: e.target.value,
+                                  }))
+                                }
+                                placeholder="https://ada.dev"
+                                className="db-input mt-1.5 w-full"
+                              />
+                              {profileErrors.portfolioUrl && (
+                                <p
+                                  className="text-error mt-1 text-xs"
+                                  role="alert"
+                                >
+                                  {profileErrors.portfolioUrl}
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="sm:col-span-2">
                               <button
                                 type="submit"
-                                disabled={teamEditSaving}
+                                disabled={profileSaving}
                                 className="db-btn db-btn-primary"
                               >
-                                {teamEditSaving ? "Saving…" : "Save team →"}
+                                {profileSaving
+                                  ? profileSaved
+                                    ? "Updating profile…"
+                                    : "Saving profile…"
+                                  : profileSaved
+                                    ? "Update profile →"
+                                    : "Save founder profile →"}
                               </button>
                             </div>
                           </form>
-                        ) : (
-                          <div className="mt-4 space-y-3 text-xs">
-                            <div className="flex justify-between gap-2 border-b border-border pb-2">
-                              <span className="text-muted">Builder ID</span>
-                              <span className="font-mono font-semibold text-primary">
-                                {project.builderId ||
-                                  project.profile?.builderId ||
-                                  "Founder"}
-                              </span>
-                            </div>
-                            <div className="flex justify-between gap-2 border-b border-border pb-2">
-                              <span className="text-muted">Team Name</span>
-                              <span className="font-semibold text-primary">
-                                {displayProject.teamName || "Not set"}
-                              </span>
-                            </div>
-                            <div className="flex justify-between gap-2 border-b border-border pb-2">
-                              <span className="text-muted">Founder</span>
-                              <span className="font-semibold text-primary">
-                                {displayProject.founderName}
-                              </span>
-                            </div>
-                            <div className="flex justify-between gap-2 border-b border-border pb-2">
-                              <span className="text-muted">Founder Email</span>
-                              <span className="truncate font-mono text-primary">
-                                {displayProject.founderEmail}
-                              </span>
-                            </div>
-                            {displayProject.teamLeaderName && (
-                              <div className="flex justify-between gap-2 border-b border-border pb-2">
-                                <span className="text-muted">Team Leader</span>
-                                <span className="font-semibold text-primary">
-                                  {displayProject.teamLeaderName}
-                                </span>
-                              </div>
-                            )}
-                            {displayProject.teamLeaderMobile && (
-                              <div className="flex justify-between gap-2 border-b border-border pb-2">
-                                <span className="text-muted">Leader Mobile</span>
-                                <span className="font-mono text-primary">
-                                  {displayProject.teamLeaderMobile}
-                                </span>
-                              </div>
-                            )}
-                            <div>
-                              <span className="text-muted">
-                                Team Members (
-                                {Array.isArray(displayProject.teamMembers)
-                                  ? displayProject.teamMembers.length
-                                  : 0}
-                                )
-                              </span>
-                              {Array.isArray(displayProject.teamMembers) &&
-                              displayProject.teamMembers.length > 0 ? (
-                                <div className="mt-2 flex flex-wrap gap-2">
-                                  {displayProject.teamMembers.map((member, idx) => (
-                                    <span
-                                      key={`${member}-${idx}`}
-                                      className="inline-flex items-center rounded-full border border-border bg-neutral px-3 py-1 font-medium text-primary"
-                                    >
-                                      {member}
-                                    </span>
-                                  ))}
-                                </div>
+                        </section>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TAB 4: VIEW TEAM & PROJECT */}
+                  {activeTab === "team" && (
+                    <div className="space-y-6">
+                      <section>
+                        <h1 className="db-title">Team &amp; Projects</h1>
+                        <p className="text-muted mt-1.5 text-sm">
+                          All your projects, plus the team and details of the
+                          active one.
+                        </p>
+                      </section>
+
+                      <ProjectsSection
+                        projects={myProjects}
+                        activeProjectId={activeProjectId}
+                        loading={projectsLoading}
+                        error={projectsError}
+                        onSwitch={(id) => void switchProject(id)}
+                        onCreate={handleCreateProject}
+                        onJoined={handleJoinedProject}
+                        showToast={showToast}
+                      />
+
+                      {teamRefreshError && (
+                        <p
+                          className="border-rose-soft/60 bg-rose-soft/15 text-error rounded-[12px] border px-4 py-3 text-xs"
+                          role="alert"
+                        >
+                          {teamRefreshError}
+                        </p>
+                      )}
+
+                      <div className="grid items-start gap-6 lg:grid-cols-12">
+                        {/* Team Details */}
+                        <section className="border-border bg-surface rounded-[12px] border p-5 sm:p-6 lg:col-span-5">
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="db-eyebrow">Team</span>
+                            {!isTeamMember &&
+                              (!editingTeam ? (
+                                <button
+                                  type="button"
+                                  onClick={openTeamEditor}
+                                  className="border-border bg-neutral text-primary hover:border-primary inline-flex items-center rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors pointer-coarse:min-h-11"
+                                >
+                                  Edit team
+                                </button>
                               ) : (
-                                <p className="mt-1.5 text-muted">
-                                  No team members added yet.
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingTeam(false);
+                                    setTeamEditError("");
+                                  }}
+                                  className="border-border bg-neutral text-muted hover:text-primary inline-flex items-center rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors"
+                                >
+                                  Cancel
+                                </button>
+                              ))}
+                          </div>
+
+                          {editingTeam ? (
+                            <form
+                              onSubmit={handleUpdateTeam}
+                              className="mt-4 space-y-3.5 text-xs"
+                            >
+                              {teamEditError && (
+                                <p
+                                  className="border-rose-soft/60 bg-rose-soft/15 text-error rounded-md border p-2.5 text-xs"
+                                  role="alert"
+                                >
+                                  {teamEditError}
                                 </p>
                               )}
-                            </div>
-                          </div>
-                        )}
-                      </section>
 
-                      {/* Project Details */}
-                      <section className="rounded-[12px] border border-border bg-surface p-5 sm:p-6 lg:col-span-7">
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="db-eyebrow">
-                            Project
-                          </span>
-                          <span className="rounded-full bg-neutral px-2.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
-                            {project.certified
-                              ? "Certified"
-                              : `${vm.doneCount}/${vm.mergedLevels.length} Levels`}
-                          </span>
-                        </div>
-
-                        <div className="mt-4 space-y-3 text-xs">
-                          <div className="flex justify-between gap-2 border-b border-border pb-2">
-                            <span className="text-muted">Project Name</span>
-                            <span className="font-semibold text-primary">
-                              {project.projectName || "Not named"}
-                            </span>
-                          </div>
-                          {project.category && (
-                            <div className="flex justify-between gap-2 border-b border-border pb-2">
-                              <span className="text-muted">Category</span>
-                              <span className="font-medium text-primary">
-                                {project.category}
-                              </span>
-                            </div>
-                          )}
-                          {project.projectDescription && (
-                            <div className="border-b border-border pb-2">
-                              <span className="text-muted">Description</span>
-                              <p className="mt-1 leading-relaxed text-primary">
-                                {project.projectDescription}
-                              </p>
-                            </div>
-                          )}
-                          {project.mstUsage && (
-                            <div className="border-b border-border pb-2">
-                              <span className="text-muted">
-                                MST Blockchain Usage
-                              </span>
-                              <p className="mt-1 leading-relaxed text-primary">
-                                {project.mstUsage}
-                              </p>
-                            </div>
-                          )}
-                          <div className="flex justify-between gap-2 border-b border-border pb-2">
-                            <span className="text-muted">MST Testnet</span>
-                            <span className="font-semibold text-primary">
-                              {project.deployedOnMstTestnet
-                                ? "Deployed"
-                                : "Pending"}
-                            </span>
-                          </div>
-                          {project.mstTestnetContractAddress && (
-                            <div className="flex justify-between gap-2 border-b border-border pb-2">
-                              <span className="text-muted">
-                                Contract Address
-                              </span>
-                              <span className="truncate font-mono text-primary">
-                                {project.mstTestnetContractAddress}
-                              </span>
-                            </div>
-                          )}
-                          {project.liveApplicationUrl && (
-                            <div className="flex justify-between gap-2 border-b border-border pb-2">
-                              <span className="text-muted">Live App</span>
-                              <a
-                                href={project.liveApplicationUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="truncate font-mono text-accent underline"
-                              >
-                                {project.liveApplicationUrl}
-                              </a>
-                            </div>
-                          )}
-                          {project.githubRepoUrl && (
-                            <div className="flex justify-between gap-2 border-b border-border pb-2">
-                              <span className="text-muted">GitHub Repo</span>
-                              <a
-                                href={project.githubRepoUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="truncate font-mono text-accent underline"
-                              >
-                                {project.githubRepoUrl}
-                              </a>
-                            </div>
-                          )}
-                          {project.demoVideoUrl && (
-                            <div className="flex justify-between gap-2 border-b border-border pb-2">
-                              <span className="text-muted">Demo Video</span>
-                              <a
-                                href={project.demoVideoUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="truncate font-mono text-accent underline"
-                              >
-                                {project.demoVideoUrl}
-                              </a>
-                            </div>
-                          )}
-                          {Array.isArray(project.badges) &&
-                            project.badges.length > 0 && (
                               <div>
-                                <span className="text-muted">
-                                  Earned Badges
-                                </span>
-                                <div className="mt-2 flex flex-wrap gap-2">
-                                  {project.badges.map((badge) => (
-                                    <span
-                                      key={badge}
-                                      className="inline-flex items-center rounded-full border border-success/30 bg-success/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-success"
-                                    >
-                                      {badge}
-                                    </span>
-                                  ))}
-                                </div>
+                                <label
+                                  htmlFor="view-team-name"
+                                  className="text-primary block font-semibold"
+                                >
+                                  Team name *
+                                </label>
+                                <input
+                                  id="view-team-name"
+                                  type="text"
+                                  value={editTeamName}
+                                  onChange={(e) =>
+                                    setEditTeamName(e.target.value)
+                                  }
+                                  placeholder="Team Rocket"
+                                  className="db-input mt-1 w-full"
+                                />
                               </div>
-                            )}
-                        </div>
-                      </section>
-                    </div>
 
-                    {!needsTeam && (
-                    <TeamInviteSection
-                      project={displayProject}
-                      teamMembership={teamMembership}
-                      onJoined={(m) => {
-                        setTeamMembership(m);
-                        setEditingTeam(false);
-                      }}
-                      onLeaveTeam={() => {
-                        clearTeamMembership(project.founderEmail);
-                        setTeamMembership(null);
-                        showToast("Left team.");
-                      }}
-                      showToast={showToast}
-                    />
-                    )}
-                  </div>
-                )}
-
-                {/* TAB 5: STARTUP JOURNEY (7 OCEANS) */}
-                {activeTab === "journey" && (
-                  <div className="space-y-6">
-                    <section>
-                      <h1 className="db-title">
-                        Your startup progression
-                      </h1>
-                      <p className="mt-1.5 text-sm text-muted">
-                        Track unlocked oceans, verified badges, and upcoming
-                        approval gates.
-                      </p>
-                    </section>
-
-                    <section className="rounded-[12px] border border-border bg-surface p-5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="db-eyebrow">
-                          Seven oceans
-                        </span>
-                        <span className="font-mono text-xs text-primary tabular-nums">
-                          {vm.unlockedCount} of 7 unlocked
-                        </span>
-                      </div>
-                      <div className="mt-3">
-                        <SevenSegmentTrack
-                          levels={vm.mergedLevels}
-                          darkSurface={false}
-                        />
-                      </div>
-                    </section>
-
-                    <div className="space-y-4">
-                      {vm.mergedLevels.map((lvl, idx) => {
-                        const isDone = lvl.status === "done";
-                        const isCurrent =
-                          lvl.status === "current" ||
-                          lvl.status === "pending_review";
-                        const isLocked = lvl.status === "locked";
-                        return (
-                          <div
-                            key={lvl.levelId}
-                            className="grid gap-3 md:grid-cols-[56px_1fr]"
-                          >
-                            <div className="hidden flex-col items-center md:flex">
-                              <div
-                                className={cn(
-                                  "flex h-9 w-9 items-center justify-center rounded-full border font-mono text-xs font-semibold tabular-nums",
-                                  isDone &&
-                                    "border-primary bg-primary text-white",
-                                  isCurrent &&
-                                    "border-2 bg-surface text-primary",
-                                  isLocked &&
-                                    "border-border bg-neutral text-muted",
-                                )}
-                                style={
-                                  isCurrent
-                                    ? { borderColor: lvl.hue }
-                                    : undefined
-                                }
-                              >
-                                {lvl.number}
-                              </div>
-                              {idx < vm.mergedLevels.length - 1 && (
-                                <div className="mt-2 w-px flex-1 bg-border" />
-                              )}
-                            </div>
-
-                            <article
-                              className={cn(
-                                "rounded-[12px] border p-5 transition-colors",
-                                isCurrent
-                                  ? "border-primary bg-surface"
-                                  : isLocked
-                                    ? "border-border bg-neutral opacity-80"
-                                    : "border-border bg-surface",
-                              )}
-                              style={
-                                isCurrent
-                                  ? {
-                                      borderLeftWidth: "4px",
-                                      borderLeftColor: lvl.hue,
-                                    }
-                                  : undefined
-                              }
-                            >
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div className="flex flex-wrap items-center gap-2.5">
-                                  <h2 className="text-base font-semibold text-primary">
-                                    {lvl.ocean} · {lvl.name}
-                                  </h2>
-                                  <StatusChip status={lvl.status} />
-                                  {lvl.rewarded && (
-                                    <span className="rounded-md border border-mint-soft/60 bg-mint-soft/15 px-2 py-0.5 font-mono text-[11px] font-medium text-success">
-                                      Rewarded
-                                    </span>
-                                  )}
-                                </div>
-                                <span className="font-mono text-xs text-muted tabular-nums">
-                                  {lvl.coords}
-                                </span>
-                              </div>
-                              <p className="mt-1.5 text-sm text-muted">
-                                {lvl.objective}
-                              </p>
-                              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                                <span className="rounded-full border border-border bg-neutral px-3 py-1 font-mono text-xs text-primary">
-                                  Badge: {lvl.badge}
-                                </span>
-                                {isCurrent && (
+                              <div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-primary font-semibold">
+                                    Team members
+                                  </span>
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      router.push(ROUTES.globe(lvl.index))
+                                      setEditTeamMembersList((prev) => [
+                                        ...prev,
+                                        "",
+                                      ])
                                     }
-                                    className="db-btn db-btn-primary"
+                                    className="text-accent font-semibold hover:underline"
                                   >
-                                    Open in 3D globe →
+                                    + Add member
                                   </button>
+                                </div>
+                                <div className="mt-2 space-y-2">
+                                  {editTeamMembersList.map((member, idx) => (
+                                    <div
+                                      key={idx}
+                                      className="flex items-center gap-2"
+                                    >
+                                      <input
+                                        type="text"
+                                        value={member}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setEditTeamMembersList((prev) =>
+                                            prev.map((item, i) =>
+                                              i === idx ? val : item,
+                                            ),
+                                          );
+                                        }}
+                                        placeholder={`Member ${idx + 1} name`}
+                                        className="db-input flex-1"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setEditTeamMembersList((prev) =>
+                                            prev.length > 1
+                                              ? prev.filter((_, i) => i !== idx)
+                                              : [""],
+                                          )
+                                        }
+                                        className="border-border bg-neutral text-muted hover:border-primary hover:text-primary inline-flex h-10 items-center rounded-md border px-3 text-xs font-semibold"
+                                        aria-label={`Remove member ${idx + 1}`}
+                                      >
+                                        Remove
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap gap-2 pt-1">
+                                <button
+                                  type="submit"
+                                  disabled={teamEditSaving}
+                                  className="db-btn db-btn-primary"
+                                >
+                                  {teamEditSaving ? "Saving…" : "Save team →"}
+                                </button>
+                              </div>
+                            </form>
+                          ) : (
+                            <div className="mt-4 space-y-3 text-xs">
+                              <div className="border-border flex justify-between gap-2 border-b pb-2">
+                                <span className="text-muted">Builder ID</span>
+                                <span className="text-primary font-mono font-semibold">
+                                  {project.builderId ||
+                                    project.profile?.builderId ||
+                                    "Founder"}
+                                </span>
+                              </div>
+                              <div className="border-border flex justify-between gap-2 border-b pb-2">
+                                <span className="text-muted">Team Name</span>
+                                <span className="text-primary font-semibold">
+                                  {displayProject.teamName || "Not set"}
+                                </span>
+                              </div>
+                              <div className="border-border flex justify-between gap-2 border-b pb-2">
+                                <span className="text-muted">Founder</span>
+                                <span className="text-primary font-semibold">
+                                  {displayProject.founderName}
+                                </span>
+                              </div>
+                              <div className="border-border flex justify-between gap-2 border-b pb-2">
+                                <span className="text-muted">
+                                  Founder Email
+                                </span>
+                                <span className="text-primary truncate font-mono">
+                                  {displayProject.founderEmail}
+                                </span>
+                              </div>
+                              {displayProject.teamLeaderName && (
+                                <div className="border-border flex justify-between gap-2 border-b pb-2">
+                                  <span className="text-muted">
+                                    Team Leader
+                                  </span>
+                                  <span className="text-primary font-semibold">
+                                    {displayProject.teamLeaderName}
+                                  </span>
+                                </div>
+                              )}
+                              {displayProject.teamLeaderMobile && (
+                                <div className="border-border flex justify-between gap-2 border-b pb-2">
+                                  <span className="text-muted">
+                                    Leader Mobile
+                                  </span>
+                                  <span className="text-primary font-mono">
+                                    {displayProject.teamLeaderMobile}
+                                  </span>
+                                </div>
+                              )}
+                              <div>
+                                <span className="text-muted">
+                                  Team Members (
+                                  {Array.isArray(displayProject.teamMembers)
+                                    ? displayProject.teamMembers.length
+                                    : 0}
+                                  )
+                                </span>
+                                {Array.isArray(displayProject.teamMembers) &&
+                                displayProject.teamMembers.length > 0 ? (
+                                  <div className="mt-2 flex flex-wrap gap-2">
+                                    {displayProject.teamMembers.map(
+                                      (member, idx) => (
+                                        <span
+                                          key={`${member}-${idx}`}
+                                          className="border-border bg-neutral text-primary inline-flex items-center rounded-full border px-3 py-1 font-medium"
+                                        >
+                                          {member}
+                                        </span>
+                                      ),
+                                    )}
+                                  </div>
+                                ) : (
+                                  <p className="text-muted mt-1.5">
+                                    No team members added yet.
+                                  </p>
                                 )}
                               </div>
-                            </article>
+                            </div>
+                          )}
+                        </section>
+
+                        {/* Project Details */}
+                        <section className="border-border bg-surface rounded-[12px] border p-5 sm:p-6 lg:col-span-7">
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="db-eyebrow">Project</span>
+                            <span className="bg-neutral text-primary rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold">
+                              {project.certified
+                                ? "Certified"
+                                : `${vm.doneCount}/${vm.mergedLevels.length} Levels`}
+                            </span>
                           </div>
-                        );
-                      })}
+
+                          <div className="mt-4 space-y-3 text-xs">
+                            <div className="border-border flex justify-between gap-2 border-b pb-2">
+                              <span className="text-muted">Project Name</span>
+                              <span className="text-primary font-semibold">
+                                {project.projectName || "Not named"}
+                              </span>
+                            </div>
+                            {project.category && (
+                              <div className="border-border flex justify-between gap-2 border-b pb-2">
+                                <span className="text-muted">Category</span>
+                                <span className="text-primary font-medium">
+                                  {project.category}
+                                </span>
+                              </div>
+                            )}
+                            {project.projectDescription && (
+                              <div className="border-border border-b pb-2">
+                                <span className="text-muted">Description</span>
+                                <p className="text-primary mt-1 leading-relaxed">
+                                  {project.projectDescription}
+                                </p>
+                              </div>
+                            )}
+                            {project.mstUsage && (
+                              <div className="border-border border-b pb-2">
+                                <span className="text-muted">
+                                  MST Blockchain Usage
+                                </span>
+                                <p className="text-primary mt-1 leading-relaxed">
+                                  {project.mstUsage}
+                                </p>
+                              </div>
+                            )}
+                            <div className="border-border flex justify-between gap-2 border-b pb-2">
+                              <span className="text-muted">MST Testnet</span>
+                              <span className="text-primary font-semibold">
+                                {project.deployedOnMstTestnet
+                                  ? "Deployed"
+                                  : "Pending"}
+                              </span>
+                            </div>
+                            {project.mstTestnetContractAddress && (
+                              <div className="border-border flex justify-between gap-2 border-b pb-2">
+                                <span className="text-muted">
+                                  Contract Address
+                                </span>
+                                <span className="text-primary truncate font-mono">
+                                  {project.mstTestnetContractAddress}
+                                </span>
+                              </div>
+                            )}
+                            {project.liveApplicationUrl && (
+                              <div className="border-border flex justify-between gap-2 border-b pb-2">
+                                <span className="text-muted">Live App</span>
+                                <a
+                                  href={project.liveApplicationUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-accent truncate font-mono underline"
+                                >
+                                  {project.liveApplicationUrl}
+                                </a>
+                              </div>
+                            )}
+                            {project.githubRepoUrl && (
+                              <div className="border-border flex justify-between gap-2 border-b pb-2">
+                                <span className="text-muted">GitHub Repo</span>
+                                <a
+                                  href={project.githubRepoUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-accent truncate font-mono underline"
+                                >
+                                  {project.githubRepoUrl}
+                                </a>
+                              </div>
+                            )}
+                            {project.demoVideoUrl && (
+                              <div className="border-border flex justify-between gap-2 border-b pb-2">
+                                <span className="text-muted">Demo Video</span>
+                                <a
+                                  href={project.demoVideoUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-accent truncate font-mono underline"
+                                >
+                                  {project.demoVideoUrl}
+                                </a>
+                              </div>
+                            )}
+                            {Array.isArray(project.badges) &&
+                              project.badges.length > 0 && (
+                                <div>
+                                  <span className="text-muted">
+                                    Earned Badges
+                                  </span>
+                                  <div className="mt-2 flex flex-wrap gap-2">
+                                    {project.badges.map((badge) => (
+                                      <span
+                                        key={badge}
+                                        className="border-success/30 bg-success/10 text-success inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold"
+                                      >
+                                        {badge}
+                                      </span>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                          </div>
+                        </section>
+                      </div>
+
+                      {!needsTeam && (
+                        <TeamInviteSection
+                          project={displayProject}
+                          projectInfo={activeProjectInfo}
+                          onJoined={handleJoinedProject}
+                          onLeft={handleLeftProject}
+                          showToast={showToast}
+                        />
+                      )}
                     </div>
-                  </div>
-                )}
+                  )}
 
-                {/* TAB 6: REWARDS */}
-                {activeTab === "traction" && (
-                  <RewardsSection
-                    vm={vm}
-                    project={project}
-                    onRefresh={refreshTeamAndProject}
-                    error={teamRefreshError}
-                  />
-                )}
+                  {/* TAB 5: STARTUP JOURNEY (7 OCEANS) */}
+                  {activeTab === "journey" && (
+                    <div className="space-y-6">
+                      <section>
+                        <h1 className="db-title">Your startup progression</h1>
+                        <p className="text-muted mt-1.5 text-sm">
+                          Track unlocked oceans, verified badges, and upcoming
+                          approval gates.
+                        </p>
+                      </section>
 
-                {/* TAB 7: STARTUP BUILDERS */}
-                {activeTab === "builders" && (
-                  <BuildersSection
-                    ownName={displayProject.projectName}
-                    onSessionExpired={expireSession}
-                  />
-                )}
-              </div>
-            )}
-          </main>
+                      <section className="border-border bg-surface rounded-[12px] border p-5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="db-eyebrow">Seven oceans</span>
+                          <span className="text-primary font-mono text-xs tabular-nums">
+                            {vm.unlockedCount} of 7 unlocked
+                          </span>
+                        </div>
+                        <div className="mt-3">
+                          <SevenSegmentTrack
+                            levels={vm.mergedLevels}
+                            darkSurface={false}
+                          />
+                        </div>
+                      </section>
+
+                      <div className="space-y-4">
+                        {vm.mergedLevels.map((lvl, idx) => {
+                          const isDone = lvl.status === "done";
+                          const isCurrent =
+                            lvl.status === "current" ||
+                            lvl.status === "pending_review";
+                          const isLocked = lvl.status === "locked";
+                          return (
+                            <div
+                              key={lvl.levelId}
+                              className="grid gap-3 md:grid-cols-[56px_1fr]"
+                            >
+                              <div className="hidden flex-col items-center md:flex">
+                                <div
+                                  className={cn(
+                                    "flex h-9 w-9 items-center justify-center rounded-full border font-mono text-xs font-semibold tabular-nums",
+                                    isDone &&
+                                      "border-primary bg-primary text-void",
+                                    isCurrent &&
+                                      "bg-surface text-primary border-2",
+                                    isLocked &&
+                                      "border-border bg-neutral text-muted",
+                                  )}
+                                  style={
+                                    isCurrent
+                                      ? { borderColor: lvl.hue }
+                                      : undefined
+                                  }
+                                >
+                                  {lvl.number}
+                                </div>
+                                {idx < vm.mergedLevels.length - 1 && (
+                                  <div className="bg-border mt-2 w-px flex-1" />
+                                )}
+                              </div>
+
+                              <article
+                                className={cn(
+                                  "rounded-[12px] border p-5 transition-colors",
+                                  isCurrent
+                                    ? "border-primary bg-surface"
+                                    : isLocked
+                                      ? "border-border bg-neutral opacity-80"
+                                      : "border-border bg-surface",
+                                )}
+                                style={
+                                  isCurrent
+                                    ? {
+                                        borderLeftWidth: "4px",
+                                        borderLeftColor: lvl.hue,
+                                      }
+                                    : undefined
+                                }
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex flex-wrap items-center gap-2.5">
+                                    <h2 className="text-primary text-base font-semibold">
+                                      {lvl.ocean} · {lvl.name}
+                                    </h2>
+                                    <StatusChip status={lvl.status} />
+                                    {lvl.rewarded && (
+                                      <span className="border-mint-soft/60 bg-mint-soft/15 text-success rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium">
+                                        Rewarded
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="text-muted font-mono text-xs tabular-nums">
+                                    {lvl.coords}
+                                  </span>
+                                </div>
+                                <p className="text-muted mt-1.5 text-sm">
+                                  {lvl.objective}
+                                </p>
+                                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                                  <span className="border-border bg-neutral text-primary rounded-full border px-3 py-1 font-mono text-xs">
+                                    Badge: {lvl.badge}
+                                  </span>
+                                  {isCurrent && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        router.push(ROUTES.globe(lvl.index))
+                                      }
+                                      className="db-btn db-btn-primary"
+                                    >
+                                      Open in 3D globe →
+                                    </button>
+                                  )}
+                                </div>
+                              </article>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* WEEKLY UPDATES */}
+                  {activeTab === "updates" && (
+                    <WeeklyUpdatesSection
+                      project={project}
+                      projects={myProjects}
+                      activeProjectId={activeProjectId}
+                      onSwitch={(id) => void switchProject(id)}
+                      switching={switchingProject}
+                    />
+                  )}
+
+                  {/* TAB 6: REWARDS */}
+                  {activeTab === "traction" && (
+                    <RewardsSection
+                      vm={vm}
+                      project={project}
+                      projects={myProjects}
+                      onRefresh={refreshTeamAndProject}
+                      error={teamRefreshError}
+                    />
+                  )}
+                </div>
+              )}
+            </main>
           </div>
         </>
       )}
@@ -3168,11 +3476,11 @@ export default function BuilderPortalPage() {
 function StatTile({ label, value, sub }) {
   return (
     <div>
-      <span className="text-[13px] text-muted">{label}</span>
-      <span className="mt-1 text-2xl font-semibold text-primary tabular-nums">
+      <span className="text-muted text-[13px]">{label}</span>
+      <span className="text-primary mt-1 text-2xl font-semibold tabular-nums">
         {value}
       </span>
-      <span className="mt-0.5 text-xs text-muted">{sub}</span>
+      <span className="text-muted mt-0.5 text-xs">{sub}</span>
     </div>
   );
 }
@@ -3234,14 +3542,14 @@ function DashboardSkeleton() {
   return (
     <div className="space-y-6" aria-busy="true" aria-label="Loading dashboard">
       <div className="space-y-2">
-        <div className="h-8 w-64 rounded-md bg-tertiary" />
-        <div className="h-4 w-96 max-w-full rounded-md bg-tertiary" />
+        <div className="bg-tertiary h-8 w-64 rounded-md" />
+        <div className="bg-tertiary h-4 w-96 max-w-full rounded-md" />
       </div>
       <div className="grid gap-4 lg:grid-cols-12">
-        <div className="h-52 rounded-[12px] bg-tertiary lg:col-span-7" />
+        <div className="bg-tertiary h-52 rounded-[12px] lg:col-span-7" />
         <div className="grid gap-4 lg:col-span-5">
-          <div className="h-24 rounded-[12px] bg-tertiary" />
-          <div className="h-24 rounded-[12px] bg-tertiary" />
+          <div className="bg-tertiary h-24 rounded-[12px]" />
+          <div className="bg-tertiary h-24 rounded-[12px]" />
         </div>
       </div>
     </div>

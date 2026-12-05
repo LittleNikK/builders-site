@@ -20,6 +20,8 @@ async function proxyRequest(
   if (contentType) headers.set("content-type", contentType);
   const auth = req.headers.get("authorization");
   if (auth) headers.set("authorization", auth);
+  const projectId = req.headers.get("x-project-id");
+  if (projectId) headers.set("x-project-id", projectId);
   const accept = req.headers.get("accept");
   if (accept) headers.set("accept", accept);
 

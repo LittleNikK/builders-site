@@ -190,7 +190,7 @@ export function MstPublicSite() {
   }, []);
 
   useEffect(() => {
-    if (page !== "events" && page !== "event-detail") {
+    if (page !== "events" && page !== "event-detail" && page !== "event-register") {
       return;
     }
     const timer = setTimeout(() => {
@@ -255,8 +255,9 @@ export function MstPublicSite() {
             ? "/"
             : nextPage === "project-detail" && targetProjId
               ? `/?view=project-detail&project=${encodeURIComponent(targetProjId)}`
-              : nextPage === "event-detail" && nextEvent
-                ? `/?view=event-detail&event=${encodeURIComponent(nextEvent)}`
+              : (nextPage === "event-detail" || nextPage === "event-register") &&
+                  nextEvent
+                ? `/?view=${nextPage}&event=${encodeURIComponent(nextEvent)}`
                 : `/?view=${encodeURIComponent(nextPage)}`;
         window.history.pushState(
           {
@@ -279,6 +280,9 @@ export function MstPublicSite() {
       "home",
       "events",
       "event-detail",
+      "event-register",
+      "academy-plus",
+      "academy-plus-join",
       "showcase",
       "project-detail",
       "leaderboard",
@@ -498,6 +502,17 @@ export function MstPublicSite() {
   const projModal = allProjects.find((p) => p.id === projModalId) ?? null;
 
   const isLightScroll = isHome && publicScrollY > 560 && scrollRatio < 0.82;
+  const isDarkPage = (
+    [
+      "academy-plus",
+      "academy-plus-join",
+      "showcase",
+      "project-detail",
+      "events",
+      "event-detail",
+      "event-register",
+    ] as PublicPageView[]
+  ).includes(page);
   const showScrollRing = isHome && publicScrollY > 180;
   const scrollRingOffset = Math.round(88 * (1 - scrollRatio));
 
@@ -537,7 +552,7 @@ export function MstPublicSite() {
 
       <div
         className="public-backdrop-veil"
-        style={{ opacity: isHome ? 0 : 0.88 }}
+        style={{ opacity: isHome || page === "academy-plus" ? 0 : 0.88 }}
       />
 
       {showScrollRing && (
@@ -605,13 +620,18 @@ export function MstPublicSite() {
       )}
 
       <div
-        className={cn("public-scroll-shell", !isHome && "is-subpage")}
+        className={cn(
+          "public-scroll-shell",
+          !isHome && "is-subpage",
+          isDarkPage && "is-dark-page",
+          page === "academy-plus" && "is-globe-page",
+        )}
         ref={scrollShellRef}
         onScroll={onPublicScroll}
       >
         <SiteNavbar
           activePage={page}
-          isLightNav={isLightScroll || !isHome}
+          isLightNav={isLightScroll || (!isHome && !isDarkPage)}
           signedIn={signedIn}
           onSignOut={() => {
             logoutFounder();
@@ -716,9 +736,14 @@ export function MstPublicSite() {
                 setEventSlug(slug);
                 navigate("event-detail", undefined, slug);
               }}
+              onRegisterEvent={(slug) => {
+                setEventSlug(slug);
+                navigate("event-register", undefined, slug);
+              }}
               projectFilter={projectFilter}
               onProjectFilter={setProjectFilter}
               filteredProjects={filteredDirectoryProjects}
+              allProjects={directoryProjects}
               activeProject={activeDirectoryProject}
               projectsLoading={projectsLoading}
               projectsError={projectsError}
@@ -809,6 +834,9 @@ export function MstPublicSite() {
             </button>
             <button type="button" onClick={() => navigate("showcase")}>
               Projects
+            </button>
+            <button type="button" onClick={() => navigate("academy-plus")}>
+              Academy+
             </button>
             <button type="button" onClick={() => router.push(ROUTES.dashboard)}>
               Dashboard

@@ -9,8 +9,10 @@ import type {
 } from "@/features/site/types";
 import { toCollegeEvents } from "@/features/events/events";
 import { cn } from "@/lib/cn";
-import { EventDetail, EventList } from "./CollegeEvents";
-import { ProjectDetail, ProjectList } from "./ProjectsDirectory";
+import { EventDetail, EventList, EventRegister } from "./events";
+import { AcademyPlusJoin, AcademyPlusPage } from "./academy-plus";
+import { rankProjects } from "@/features/dashboard/ranking";
+import { ProjectDetail, ProjectList } from "./projects";
 
 export interface SubpagesProps {
   page: PublicPageView;
@@ -23,9 +25,11 @@ export interface SubpagesProps {
   eventsError: string | null;
   onRetryEvents: () => void;
   onOpenEvent: (id: string) => void;
+  onRegisterEvent: (slug: string) => void;
   projectFilter: string;
   onProjectFilter: (f: string) => void;
   filteredProjects: DirectoryProject[];
+  allProjects: DirectoryProject[];
   activeProject: DirectoryProject | null;
   projectsLoading: boolean;
   projectsError: string | null;
@@ -68,9 +72,11 @@ export function Subpages({
   eventsError,
   onRetryEvents,
   onOpenEvent,
+  onRegisterEvent,
   projectFilter,
   onProjectFilter,
   filteredProjects,
+  allProjects,
   activeProject,
   projectsLoading,
   projectsError,
@@ -80,13 +86,6 @@ export function Subpages({
   projectReturnPage,
   onBackFromProject,
   onOpenProject,
-  submitProjectOpen,
-  onToggleSubmitProject,
-  projNameInput,
-  onProjNameInput,
-  projDescInput,
-  onProjDescInput,
-  onSubmitNewProject,
   grantStartup,
   onGrantStartup,
   grantContact,
@@ -103,16 +102,33 @@ export function Subpages({
 }: SubpagesProps) {
   const collegeEvents = toCollegeEvents(cmsEvents);
 
-  if (page === "events" || page === "event-detail") {
+  if (page === "academy-plus") {
+    return <AcademyPlusPage onJoin={() => onNavigate("academy-plus-join")} />;
+  }
+  if (page === "academy-plus-join") {
+    return <AcademyPlusJoin onBack={() => onNavigate("academy-plus")} />;
+  }
+
+  if (page === "events" || page === "event-detail" || page === "event-register") {
     const event =
-      page === "event-detail"
+      page !== "events"
         ? collegeEvents.find((e) => e.slug === eventSlug)
         : undefined;
+    if (event && page === "event-register") {
+      return (
+        <EventRegister
+          key={event.slug}
+          event={event}
+          onBack={() => onOpenEvent(event.slug)}
+        />
+      );
+    }
     return event ? (
       <EventDetail
         key={event.slug}
         event={event}
         onBack={() => onNavigate("events")}
+        onRegister={() => onRegisterEvent(event.slug)}
       />
     ) : (
       <EventList
@@ -123,6 +139,7 @@ export function Subpages({
         filter={eventFilter}
         onFilter={onEventFilter}
         onOpen={onOpenEvent}
+        onRegister={onRegisterEvent}
       />
     );
   }
@@ -131,6 +148,7 @@ export function Subpages({
     return (
       <ProjectList
         projects={filteredProjects}
+        allProjects={allProjects}
         filter={projectFilter}
         onFilter={onProjectFilter}
         onOpen={onOpenProject}
@@ -139,46 +157,7 @@ export function Subpages({
         authRequired={projectsAuthRequired}
         onRetry={onRetryProjects}
         onSignIn={onGoToDashboard}
-        action={
-          <button
-            type="button"
-            onClick={onToggleSubmitProject}
-            aria-expanded={submitProjectOpen}
-            className="btn-uc-dark"
-          >
-            {submitProjectOpen ? "Close" : "Edit my project"}
-          </button>
-        }
-      >
-        {submitProjectOpen && (
-          <form
-            className="pr-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              onSubmitNewProject();
-            }}
-          >
-            <p>This updates the project registered to your account.</p>
-            <input
-              value={projNameInput}
-              onChange={(e) => onProjNameInput(e.target.value)}
-              placeholder="Project Name"
-              aria-label="Project name"
-              className="site-input"
-            />
-            <textarea
-              value={projDescInput}
-              onChange={(e) => onProjDescInput(e.target.value)}
-              placeholder="One-line problem & solution on MST Chain..."
-              aria-label="Project description"
-              className="site-textarea"
-            />
-            <button type="submit" className="btn-uc-dark">
-              Save project
-            </button>
-          </form>
-        )}
-      </ProjectList>
+      />
     );
   }
 
@@ -186,6 +165,10 @@ export function Subpages({
     return (
       <ProjectDetail
         project={activeProject}
+        rank={
+          rankProjects(allProjects).find((r) => r.id === activeProject?.id)
+            ?.rank
+        }
         loading={projectsLoading}
         backLabel={
           projectReturnPage === "home"

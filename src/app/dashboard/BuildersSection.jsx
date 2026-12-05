@@ -34,7 +34,7 @@ export function BuildersSection({ ownName, onSessionExpired }) {
       <section className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="db-title">Startup Builders</h1>
-          <p className="mt-1.5 text-sm text-muted">
+          <p className="text-muted mt-1.5 text-sm">
             Projects ranked by certification, levels completed, badges, then
             testnet deployment.
           </p>
@@ -78,11 +78,11 @@ export function BuildersSection({ ownName, onSessionExpired }) {
                   {p.rank}
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate font-semibold text-primary">
+                  <p className="text-primary truncate font-semibold">
                     {p.projectName}
                     {own && <span className="db-you">Your project</span>}
                   </p>
-                  <p className="truncate text-xs text-muted">
+                  <p className="text-muted truncate text-xs">
                     {[p.founderName, p.teamName, p.category]
                       .filter(Boolean)
                       .join(" · ")}

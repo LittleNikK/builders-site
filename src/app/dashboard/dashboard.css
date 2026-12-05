@@ -1,4 +1,60 @@
 /* Builder dashboard. In the components layer so Tailwind utilities still win. */
+/* Dark theme: the dashboard overrides the site's colour tokens, so every
+   Tailwind utility (bg-surface, text-primary, border-border…) turns dark. */
+.db-dark {
+  --color-primary: #f4f4f6;
+  --color-on-surface: #f4f4f6;
+  --color-secondary: #4b4b55;
+  --color-tertiary: #24242b;
+  --color-neutral: #16161c;
+  --color-surface: #111116;
+  --color-muted: #9a9aa6;
+  --color-border: #25252d;
+  --color-accent: #6d8bff;
+  --color-success: #34d399;
+  --color-error: #f87171;
+  --color-warning: #fbbf24;
+  --color-void: #07070a;
+  --db-text: #ededf0;
+  --db-text-2: #a6a6b2;
+  --db-text-3: #74747f;
+  --db-line: #23232b;
+  --db-line-strong: #33333d;
+  --db-accent: #7c95ff;
+
+  color-scheme: dark;
+  background:
+    radial-gradient(
+      1100px 520px at 85% -10%,
+      rgba(109, 139, 255, 0.14),
+      transparent 60%
+    ),
+    radial-gradient(
+      900px 480px at -10% 20%,
+      rgba(180, 109, 255, 0.09),
+      transparent 60%
+    ),
+    #08080b;
+  background-attachment: fixed;
+}
+
+.db-dark ::selection {
+  background: rgba(124, 149, 255, 0.35);
+}
+
+.db-dark ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.db-dark ::-webkit-scrollbar-thumb {
+  background: #2a2a33;
+  border-radius: 10px;
+  border: 2px solid #08080b;
+}
+.db-dark ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
 @layer components {
   .db-shell {
     max-width: 1280px;
@@ -24,8 +80,9 @@
     z-index: 30;
     margin: 0 -16px;
     padding: 0 16px;
-    background: #ffffff;
-    border-bottom: 1px solid #e5e7eb;
+    background: rgba(9, 9, 12, 0.88);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--db-line);
   }
 
   .db-side-head,
@@ -47,18 +104,21 @@
     border-bottom: 2px solid transparent;
     font-size: 14px;
     font-weight: 500;
-    color: #55585f;
+    color: var(--db-text-2);
     white-space: nowrap;
+    transition:
+      color 0.15s ease,
+      background 0.15s ease;
     cursor: pointer;
   }
 
   .db-nav button:hover {
-    color: #111111;
+    color: var(--db-text);
   }
 
   .db-nav button[aria-selected="true"] {
-    border-bottom-color: #0016cb;
-    color: #111111;
+    border-bottom-color: var(--db-accent);
+    color: var(--db-text);
     font-weight: 600;
   }
 
@@ -88,13 +148,13 @@
     .db-side-head {
       padding: 0 12px 16px;
       margin-bottom: 12px;
-      border-bottom: 1px solid #e5e7eb;
+      border-bottom: 1px solid var(--db-line);
     }
 
     .db-side-foot {
       padding-top: 12px;
       margin-top: 12px;
-      border-top: 1px solid #e5e7eb;
+      border-top: 1px solid var(--db-line);
     }
 
     .db-nav {
@@ -110,12 +170,17 @@
     }
 
     .db-nav button:hover {
-      background: #f1f2f5;
+      background: rgba(255, 255, 255, 0.05);
     }
 
     .db-nav button[aria-selected="true"] {
-      background: #eef1fd;
-      color: #0016cb;
+      background: linear-gradient(
+        90deg,
+        rgba(109, 139, 255, 0.2),
+        rgba(167, 109, 255, 0.08)
+      );
+      box-shadow: inset 2px 0 0 var(--db-accent);
+      color: #ffffff;
     }
   }
 
@@ -124,25 +189,29 @@
     font-weight: 600;
     line-height: 1.25;
     letter-spacing: -0.015em;
-    color: #111111;
+    color: #ffffff;
   }
 
   .db-eyebrow {
     display: inline-block;
     font-size: 14px;
     font-weight: 600;
-    color: #111111;
+    color: var(--db-text);
   }
 
   .db-input,
   .db-textarea {
     width: 100%;
-    border: 1px solid #d5d8de;
+    border: 1px solid var(--db-line-strong);
     border-radius: 8px;
-    background: #ffffff;
+    background: #0d0d11;
     padding: 0 12px;
     font-size: 14px;
-    color: #111111;
+    color: var(--db-text);
+    color-scheme: dark;
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease;
   }
 
   .db-input {
@@ -157,15 +226,15 @@
 
   .db-input:focus,
   .db-textarea:focus {
-    outline: 2px solid #0016cb;
-    outline-offset: -1px;
-    border-color: transparent;
+    outline: none;
+    border-color: var(--db-accent);
+    box-shadow: 0 0 0 3px rgba(109, 139, 255, 0.22);
   }
 
   .db-input:disabled,
   .db-textarea:disabled {
-    background: #f4f5f7;
-    color: #6b6f76;
+    background: #121217;
+    color: var(--db-text-3);
   }
 
   .db-btn {
@@ -176,22 +245,25 @@
     min-height: 38px;
     white-space: nowrap;
     padding: 0 14px;
-    border: 1px solid #d5d8de;
+    border: 1px solid var(--db-line-strong);
     border-radius: 8px;
-    background: #ffffff;
+    background: rgba(255, 255, 255, 0.03);
     font-size: 13px;
     font-weight: 600;
-    color: #111111;
+    color: var(--db-text);
     cursor: pointer;
-    transition: border-color 0.15s ease, background 0.15s ease;
+    transition:
+      border-color 0.15s ease,
+      background 0.15s ease;
   }
 
   .db-btn:hover {
-    border-color: #111111;
+    border-color: rgba(255, 255, 255, 0.35);
+    background: rgba(255, 255, 255, 0.07);
   }
 
   .db-btn:focus-visible {
-    outline: 2px solid #0016cb;
+    outline: 2px solid var(--db-accent);
     outline-offset: 2px;
   }
 
@@ -201,23 +273,24 @@
   }
 
   .db-btn-primary {
-    border-color: #111111;
-    background: #111111;
+    border-color: transparent;
+    background: linear-gradient(135deg, #6d8bff 0%, #8b6dff 55%, #b46dff 100%);
     color: #ffffff;
+    box-shadow: 0 6px 20px -8px rgba(124, 109, 255, 0.7);
   }
 
   .db-btn-primary:hover {
-    border-color: #0016cb;
-    background: #0016cb;
+    border-color: transparent;
+    background: linear-gradient(135deg, #7f99ff 0%, #9a80ff 55%, #c080ff 100%);
   }
 
   .db-stats {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     overflow: hidden;
-    border: 1px solid #e5e7eb;
+    border: 1px solid var(--db-line);
     border-radius: 12px;
-    background: #ffffff;
+    background: linear-gradient(180deg, #15151b 0%, #101014 100%);
   }
 
   /* Hairline between cells that also works when they wrap. */
@@ -225,13 +298,13 @@
     display: flex;
     flex-direction: column;
     padding: 16px 20px;
-    box-shadow: 0 0 0 1px #e5e7eb;
+    box-shadow: 0 0 0 1px var(--db-line);
   }
 
   .db-card {
-    border: 1px solid #e5e7eb;
+    border: 1px solid var(--db-line);
     border-radius: 12px;
-    background: #ffffff;
+    background: linear-gradient(180deg, #15151b 0%, #101014 100%);
     padding: 4px 20px;
   }
 
@@ -239,6 +312,7 @@
     padding: 14px 0 6px;
     font-size: 14px;
     font-weight: 600;
+    color: #ffffff;
   }
 
   .db-line {
@@ -248,42 +322,42 @@
     justify-content: space-between;
     gap: 8px 16px;
     padding: 12px 0;
-    border-top: 1px solid #eef0f3;
+    border-top: 1px solid var(--db-line);
     font-size: 13.5px;
   }
 
   .db-empty {
     padding: 12px 0 16px;
     font-size: 13.5px;
-    color: #55585f;
+    color: var(--db-text-2);
   }
 
   .db-alert {
     padding: 12px 14px;
-    border: 1px solid #f1c4c4;
+    border: 1px solid rgba(248, 113, 113, 0.35);
     border-radius: 8px;
-    background: #fdf3f3;
+    background: rgba(248, 113, 113, 0.08);
     font-size: 13px;
-    color: #b91c1c;
+    color: #fca5a5;
   }
 
   .db-state {
     font-size: 12.5px;
     font-weight: 600;
-    color: #6b7280;
+    color: var(--db-text-3);
   }
 
   .db-state.is-issued {
-    color: #047857;
+    color: #34d399;
   }
 
   .db-state.is-due,
   .db-state.is-review {
-    color: #a16207;
+    color: #fbbf24;
   }
 
   .db-state.is-open {
-    color: #0016cb;
+    color: var(--db-accent);
   }
 
   .db-rank {
@@ -292,7 +366,7 @@
     align-items: center;
     gap: 14px;
     padding: 14px 0;
-    border-bottom: 1px solid #eef0f3;
+    border-bottom: 1px solid var(--db-line);
     font-size: 14px;
   }
 
@@ -303,7 +377,7 @@
   .db-rank.is-own {
     margin: 0 -20px;
     padding-inline: 20px;
-    background: #f4f6fe;
+    background: rgba(109, 139, 255, 0.08);
   }
 
   .db-place {
@@ -312,13 +386,13 @@
     width: 32px;
     height: 32px;
     border-radius: 8px;
-    background: #f1f2f5;
+    background: rgba(255, 255, 255, 0.06);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
 
   .db-place.is-top {
-    background: #111111;
+    background: linear-gradient(135deg, #6d8bff, #b46dff);
     color: #ffffff;
   }
 
@@ -326,7 +400,7 @@
     margin-left: 8px;
     font-size: 11px;
     font-weight: 600;
-    color: #0016cb;
+    color: var(--db-accent);
   }
 
   .db-rank-stats {
@@ -392,5 +466,99 @@
       align-items: baseline;
       gap: 12px;
     }
+  }
+}
+
+@layer components {
+  /* Surfaces built from Tailwind utilities get a soft top gradient. */
+  .db-dark .bg-surface {
+    background-image: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.025),
+      transparent 40%
+    );
+  }
+
+  .db-hero {
+    background:
+      radial-gradient(
+        600px 260px at 100% 0%,
+        rgba(180, 109, 255, 0.28),
+        transparent 70%
+      ),
+      radial-gradient(
+        520px 260px at 0% 100%,
+        rgba(109, 139, 255, 0.22),
+        transparent 70%
+      ),
+      linear-gradient(160deg, #141428 0%, #0b0b14 100%);
+    border-color: rgba(124, 149, 255, 0.25) !important;
+  }
+
+  .db-header {
+    background: rgba(9, 9, 12, 0.75);
+    backdrop-filter: blur(14px);
+  }
+}
+
+/* Starfield: two sparse layers of tiny stars that twinkle out of step.
+   Fixed behind the content, ignores the pointer, and stays still for
+   reduced-motion users. */
+.db-dark {
+  isolation: isolate;
+}
+
+.db-dark::before,
+.db-dark::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-repeat: repeat;
+}
+
+.db-dark::before {
+  background-image:
+    radial-gradient(2px 2px at 12% 18%, rgba(255, 255, 255, 1), transparent 100%),
+    radial-gradient(1.5px 1.5px at 68% 9%, rgba(190, 205, 255, 1), transparent 100%),
+    radial-gradient(2.5px 2.5px at 84% 42%, rgba(255, 255, 255, 1), transparent 100%),
+    radial-gradient(1.5px 1.5px at 33% 61%, rgba(215, 190, 255, 1), transparent 100%),
+    radial-gradient(2px 2px at 52% 83%, rgba(255, 255, 255, 1), transparent 100%),
+    radial-gradient(2.5px 2.5px at 7% 77%, rgba(190, 205, 255, 1), transparent 100%),
+    radial-gradient(1.5px 1.5px at 45% 30%, rgba(255, 255, 255, 1), transparent 100%),
+    radial-gradient(2px 2px at 92% 90%, rgba(215, 190, 255, 1), transparent 100%);
+  background-size: 420px 420px;
+  animation: db-twinkle 4s ease-in-out infinite;
+}
+
+.db-dark::after {
+  background-image:
+    radial-gradient(1.5px 1.5px at 24% 36%, rgba(255, 255, 255, 1), transparent 100%),
+    radial-gradient(3px 3px at 76% 24%, rgba(215, 190, 255, 1), transparent 100%),
+    radial-gradient(2px 2px at 91% 71%, rgba(255, 255, 255, 1), transparent 100%),
+    radial-gradient(1.5px 1.5px at 43% 12%, rgba(190, 205, 255, 1), transparent 100%),
+    radial-gradient(2.5px 2.5px at 61% 57%, rgba(190, 205, 255, 1), transparent 100%),
+    radial-gradient(2px 2px at 18% 94%, rgba(255, 255, 255, 1), transparent 100%),
+    radial-gradient(1.5px 1.5px at 3% 48%, rgba(215, 190, 255, 1), transparent 100%);
+  background-size: 560px 560px;
+  animation: db-twinkle 6s ease-in-out 2s infinite;
+}
+
+@keyframes db-twinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .db-dark::before,
+  .db-dark::after {
+    animation: none;
+    opacity: 0.75;
   }
 }

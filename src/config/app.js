@@ -14,10 +14,10 @@ export const DASHBOARD_TABS = [
   { id: "home", label: "Dashboard Home", short: "Home" },
   { id: "milestones", label: "Milestones & Submissions", short: "Milestones" },
   { id: "gtm", label: "Profile", short: "Profile" },
-  { id: "team", label: "View Team", short: "Team" },
+  { id: "team", label: "Team & Projects", short: "Projects" },
   { id: "journey", label: "Startup Journey", short: "Journey" },
+  { id: "updates", label: "Weekly Updates", short: "Updates" },
   { id: "traction", label: "Rewards", short: "Rewards" },
-  { id: "builders", label: "Startup Builders", short: "Builders" },
 ];
 
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -26,13 +26,62 @@ export const TX_HASH_REGEX = /^0x[a-fA-F0-9]{64}$/;
 export const CONTRACT_ADDR_REGEX = /^0x[a-fA-F0-9]{40}$/;
 
 const OCEAN_META = [
-  { index: 0, number: "01", ocean: "Pacific", coords: "32°N 040°W", hue: "#5B91FF", badge: "Genesis Spark" },
-  { index: 1, number: "02", ocean: "Atlantic", coords: "24°S 018°W", hue: "#00D09C", badge: "Keelwright" },
-  { index: 2, number: "03", ocean: "Indian", coords: "22°S 078°E", hue: "#b088ff", badge: "Lumen Creator" },
-  { index: 3, number: "04", ocean: "Southern", coords: "16°N 140°E", hue: "#ffa654", badge: "Forgehand" },
-  { index: 4, number: "05", ocean: "Mediterranean", coords: "28°N 158°W", hue: "#5B91FF", badge: "Stormrider" },
-  { index: 5, number: "06", ocean: "Caribbean", coords: "48°S 118°W", hue: "#ff5c5c", badge: "Trench Diver" },
-  { index: 6, number: "07", ocean: "Arctic", coords: "80°N 010°W", hue: "#ffd27d", badge: "Pioneer's Crown" },
+  {
+    index: 0,
+    number: "01",
+    ocean: "Pacific",
+    coords: "32°N 040°W",
+    hue: "#5B91FF",
+    badge: "Genesis Spark",
+  },
+  {
+    index: 1,
+    number: "02",
+    ocean: "Atlantic",
+    coords: "24°S 018°W",
+    hue: "#00D09C",
+    badge: "Keelwright",
+  },
+  {
+    index: 2,
+    number: "03",
+    ocean: "Indian",
+    coords: "22°S 078°E",
+    hue: "#b088ff",
+    badge: "Lumen Creator",
+  },
+  {
+    index: 3,
+    number: "04",
+    ocean: "Southern",
+    coords: "16°N 140°E",
+    hue: "#ffa654",
+    badge: "Forgehand",
+  },
+  {
+    index: 4,
+    number: "05",
+    ocean: "Mediterranean",
+    coords: "28°N 158°W",
+    hue: "#5B91FF",
+    badge: "Stormrider",
+  },
+  {
+    index: 5,
+    number: "06",
+    ocean: "Caribbean",
+    coords: "48°S 118°W",
+    hue: "#ff5c5c",
+    badge: "Trench Diver",
+  },
+  {
+    index: 6,
+    number: "07",
+    ocean: "Arctic",
+    coords: "80°N 010°W",
+    hue: "#ffd27d",
+    badge: "Pioneer's Crown",
+  },
 ];
 
 export function getAuthToken() {
@@ -56,9 +105,40 @@ export function setAuthToken(token) {
 export function clearAuthToken() {
   try {
     window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    window.localStorage.removeItem(ACTIVE_PROJECT_KEY);
   } catch {
     // Ignore storage errors
   }
+}
+
+/* ── Active project ──
+ * A founder can own or join several projects. Project-scoped endpoints act on
+ * the one named by ?projectId= (the backend also accepts X-Project-Id);
+ * without it the backend uses the founder's default (first) project. */
+export const ACTIVE_PROJECT_KEY = "mst_sb_active_project";
+
+export function getActiveProjectId() {
+  try {
+    return window.localStorage.getItem(ACTIVE_PROJECT_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function setActiveProjectId(projectId) {
+  try {
+    if (projectId) window.localStorage.setItem(ACTIVE_PROJECT_KEY, projectId);
+    else window.localStorage.removeItem(ACTIVE_PROJECT_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/** Adds ?projectId= — `projectId` undefined → active project; null → none. */
+function scoped(path, projectId) {
+  const id = projectId === undefined ? getActiveProjectId() : projectId;
+  if (!id) return path;
+  return `${path}${path.includes("?") ? "&" : "?"}projectId=${encodeURIComponent(id)}`;
 }
 
 /**
@@ -146,12 +226,116 @@ export async function loginWithGoogle(idToken) {
   return res;
 }
 
-export function logoutFounder() {
-  clearAuthToken();
+/**
+ * Revokes the token on the server (POST /api/auth/logout), then forgets it
+ * locally. allDevices revokes every token the account holds. The local token
+ * is cleared even if the server call fails, so sign-out always works.
+ */
+export async function logoutFounder({ allDevices = false } = {}) {
+  try {
+    if (getAuthToken()) {
+      await apiFetch("/api/auth/logout", {
+        method: "POST",
+        body: allDevices ? { allDevices: true } : {},
+      });
+    }
+  } catch {
+    // Expired/revoked token or network error: nothing left to revoke.
+  } finally {
+    clearAuthToken();
+  }
 }
 
-export async function getCurrentProject() {
-  return apiFetch("/api/me");
+export async function getCurrentProject(projectId) {
+  return apiFetch(scoped("/api/me", projectId));
+}
+
+/** Projects the founder owns or has joined: [{ projectId, projectName, ... }]. */
+export async function listMyProjects() {
+  const res = await apiFetch("/api/me/projects");
+  const list = Array.isArray(res) ? res : res.projects || res.data || [];
+  return (Array.isArray(list) ? list : [])
+    .map((p) => ({ ...p, projectId: p.projectId || p.id || p._id }))
+    .filter((p) => p.projectId);
+}
+
+/**
+ * Creates a NEW startup with its team (POST /api/me/projects); the caller
+ * becomes its owner and Level 1 unlocks. Max 10 per builder. teamMembers may
+ * be an array or a comma-separated string.
+ */
+export async function createProject({ projectName, teamName, teamMembers }) {
+  const members = (
+    Array.isArray(teamMembers)
+      ? teamMembers
+      : String(teamMembers || "").split(",")
+  )
+    .map((s) => String(s).trim())
+    .filter(Boolean);
+  const res = await apiFetch("/api/me/projects", {
+    method: "POST",
+    body: {
+      projectName: String(projectName || "").trim(),
+      teamName: String(teamName || "").trim(),
+      teamMembers: members,
+    },
+  });
+  return res;
+}
+
+/** Join another builder's project as a member, by its code (MST-PRJ- optional). */
+export async function joinProjectByCode(projectCode) {
+  return apiFetch("/api/me/projects/join", {
+    method: "POST",
+    body: { projectCode: String(projectCode || "").trim() },
+  });
+}
+
+/** Leave a project I joined (owners can't leave their own). */
+export async function leaveProject(projectId) {
+  return apiFetch(`/api/me/projects/${encodeURIComponent(projectId)}/leave`, {
+    method: "POST",
+    body: {},
+  });
+}
+
+/**
+ * Rewards paid to the founder: { totalRewards: [{unit, amount}], rewards: [{
+ * projectId, projectName, level, levelId, amount, unit, weekStart, paidAt,
+ * note, txHash }] }. Pass projectId to see every reward of one project.
+ */
+export async function getMyRewards(projectId) {
+  const res = await apiFetch(scoped("/api/me/rewards", projectId || null));
+  return {
+    totalRewards: Array.isArray(res?.totalRewards) ? res.totalRewards : [],
+    rewards: Array.isArray(res?.rewards) ? res.rewards : [],
+  };
+}
+
+/* ---- Weekly updates: one per builder per project per week ---- */
+
+/** Every update of the project (active one unless given), newest week first. */
+export async function listWeeklyUpdates(projectId) {
+  const res = await apiFetch(scoped("/api/weekly-updates", projectId));
+  return Array.isArray(res?.updates) ? res.updates : [];
+}
+
+/** { progress, nextWeekPlan, blockers, links: string[], weekStart: "YYYY-MM-DD" } */
+export async function createWeeklyUpdate(body, projectId) {
+  const res = await apiFetch(scoped("/api/weekly-updates", projectId), {
+    method: "POST",
+    body,
+  });
+  return res.update;
+}
+
+/** Author only; send any of the fields. */
+export async function updateWeeklyUpdate(updateId, body) {
+  const res = await apiFetch(
+    `/api/weekly-updates/${encodeURIComponent(updateId)}`,
+    { method: "PATCH", body },
+  );
+  return res.update;
 }
 
 export async function getBuilderProfile() {
@@ -173,7 +357,9 @@ export function validateBankDetails(form) {
   const errors = {};
   const holder = String(form.accountHolderName || "").trim();
   const acct = String(form.accountNumber || "").trim();
-  const ifsc = String(form.ifscCode || "").trim().toUpperCase();
+  const ifsc = String(form.ifscCode || "")
+    .trim()
+    .toUpperCase();
   const bank = String(form.bankName || "").trim();
   const branch = String(form.branchName || "").trim();
   const wallet = String(form.walletAddress || "").trim();
@@ -262,7 +448,7 @@ export async function getProjectsDirectory() {
 }
 
 export async function saveTeamSetup({ teamName, teamMembers }) {
-  return apiFetch("/api/team", {
+  return apiFetch(scoped("/api/team"), {
     method: "POST",
     body: {
       teamName: String(teamName || "").trim(),
@@ -290,14 +476,15 @@ export async function saveProjectSetup({
   if (category && String(category).trim()) {
     body.category = String(category).trim();
   }
-  return apiFetch("/api/project", {
+  // Scoped: names/renames the active project (or creates the first one).
+  return apiFetch(scoped("/api/project"), {
     method: "POST",
     body,
   });
 }
 
-export async function submitLevel({ levelId, checks, data }) {
-  return apiFetch(`/api/levels/${levelId}/submit`, {
+export async function submitLevel({ levelId, checks, data, projectId }) {
+  return apiFetch(scoped(`/api/levels/${levelId}/submit`, projectId), {
     method: "POST",
     body: {
       checks: Array.isArray(checks) ? checks : [],
@@ -349,7 +536,8 @@ export function validateLevelSubmission(levelDef, checks, data) {
     if (!val) continue;
 
     if (field.type === "url" && !HTTP_URL_REGEX.test(val)) {
-      errors[field.key] = "Enter a valid URL starting with http:// or https://.";
+      errors[field.key] =
+        "Enter a valid URL starting with http:// or https://.";
     } else if (field.type === "urlList") {
       const lines = val
         .split(/\r?\n/)
@@ -387,8 +575,7 @@ export function buildPortalViewModel(project, levelDefs = []) {
 
   const mergedLevels = OCEAN_META.map((meta, idx) => {
     const levelId = idx + 1;
-    const prog =
-      projectLevels.find((l) => l.levelId === levelId) || {};
+    const prog = projectLevels.find((l) => l.levelId === levelId) || {};
     const def = defById.get(levelId) || {};
     return {
       ...meta,
